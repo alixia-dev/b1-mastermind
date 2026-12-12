@@ -132,3 +132,12 @@ begin
 end $$;
 
 -- Done. Verify: select tablename, rowsecurity from pg_tables where schemaname='public';
+
+-- ---------- Grants (REQUIRED: RLS alone is not enough) ----------
+-- Without these, PostgREST returns "permission denied for table ..."
+-- for logged-in users even though RLS policies exist.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on
+  public.profiles, public.day_progress, public.attempts, public.error_list,
+  public.vocab_marks, public.resume_state, public.activity_days
+  to authenticated;
