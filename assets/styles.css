@@ -926,3 +926,65 @@ body.logged-out #hamburger,body.logged-out #anyDoubt,body.logged-out #doubtPanel
     /* non-list glass keeps bevel; fixed chrome keeps real blur via own rules */
   }
 }
+
+/* ===== Hamza screenshot fixes: cursor / sidebar gap / plane / animations / glass ===== */
+/* 1 CURSOR: ring+dot centred on arrow tip (2.2,1.2), scale from tip, calm hover */
+#cursor .flag{transform-origin:2.2px 1.2px}
+#cursor .ring{left:2.2px;top:1.2px;width:24px;height:24px;
+  border:1.6px solid transparent;transform:translate(-50%,-50%) scale(.7)}
+#cursor.hovering .ring{border-color:rgba(255,204,0,.55);
+  transform:translate(-50%,-50%) scale(.92)}
+#cursor .cdot{left:2.2px;top:1.2px;width:5px;height:5px;
+  transform:translate(-50%,-50%);background:#fff;box-shadow:0 0 0 1.6px #dd0000}
+#cursor.hovering .flag{transform:scale(1.1)}
+#cursor.pressing .flag{transform:scale(.9)}
+body.flag-cursor,body.flag-cursor *{cursor:none!important}
+body.flag-cursor input,body.flag-cursor textarea,body.flag-cursor select{cursor:text!important}
+
+/* 2 SIDEBAR GAP: shell glides, visible gap panel->content = 16px at any width.
+   Panel: left24 + width300 = ends 324. Shell margin-left 340, remaining width
+   centred max-1280 inside it (no double-count with page centering).
+   1920: content 340+48=388 | 1440: 388 | 1280: 388 (width 940) */
+main{transition:margin-left .55s var(--house),width .55s var(--house)}
+@media(min-width:1024px){
+  body.panel-open main{margin-left:340px;margin-right:auto;
+    width:calc(100% - 340px);max-width:1280px;padding-left:48px}
+  body.panel-open #dock{left:calc(50% + 170px);
+    width:min(980px,calc(100vw - 388px))}
+}
+#sidepanel{scrollbar-width:thin;scrollbar-color:rgba(45,212,191,.45) transparent}
+#sidepanel::-webkit-scrollbar{width:5px}
+#sidepanel::-webkit-scrollbar-thumb{background:rgba(45,212,191,.45);border-radius:99px}
+#sidepanel::-webkit-scrollbar-track{background:transparent}
+
+/* 3 PLANE: restore flight (audit cascade had animation:none), badge icon size */
+.intro-plane{animation:none}
+.intro-card.play .intro-plane{animation:planeFly 2.1s var(--house) 1.7s both}
+@keyframes planeFly{0%{left:0;transform:translateY(0)}
+  50%{left:calc(50% - 17px);transform:translateY(-7px)}
+  100%{left:calc(100% - 34px);transform:translateY(0)}}
+.intro-plane svg.ic{width:18px;height:18px;stroke:var(--teal)}
+.route .plane-badge svg.ic{width:14px;height:14px;stroke:var(--teal)}
+.mission-top .mt-l svg.ic{width:16px;height:16px;stroke:var(--teal);
+  filter:drop-shadow(0 1px 5px rgba(45,212,191,.45))}
+
+/* 4+5 ANIMATIONS: parked state is offset+dim (visible cue), .in plays;
+   jelly transition must not fight reveal animation transform */
+.rv{opacity:.15;will-change:transform,opacity}
+.rv.in{opacity:1}
+.jelly{transition:border-radius .55s var(--spring),box-shadow .45s var(--house),
+  border-color .35s var(--house)}
+.jelly.jelly-live{transition:transform .18s ease-out,border-radius .3s var(--spring)}
+.section-title h2 .w{opacity:.15}
+.section-title.in h2 .w{animation:wordIn .65s var(--house) both}
+.view-enter{animation:viewIn .5s var(--house) both}
+
+/* 6 GLASS: kill permanent milky wash — pool only on hover/live, near-zero fill */
+.glass{background:rgba(255,255,255,.045)}
+.glass::after{opacity:0;
+  background:radial-gradient(380px circle at var(--jelly-x,50%) var(--jelly-y,50%),
+    rgba(255,255,255,.10),rgba(45,212,191,.05) 45%,transparent 70%)}
+.glass:hover::after,.glass.jelly-live::after{opacity:.72}
+.icon-tile{background:#0a1018}
+main{padding-bottom:192px}
+@media(min-width:1024px){main{padding-bottom:176px}}
