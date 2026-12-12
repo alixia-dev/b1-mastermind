@@ -68,15 +68,15 @@ var ICONS={
  list:'<path d="M8 6h13M8 12h13M8 18h13"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/>',
  flame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'
 };
-function icon(n){return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[n]||"")+"</svg>";}
+function icon(n){if(n==="diagnostic")n="star";return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[n]||"")+"</svg>";}
 function speakBtn(word){return '<span class="speak-pair">'+
   '<button type="button" class="speak" data-speak="'+esc(word)+'" aria-label="Listen: '+esc(word)+'">'+icon("volume")+"</button>"+
   '<button type="button" class="speak" data-speak-slow="'+esc(word)+'" aria-label="Listen slow: '+esc(word)+'">'+icon("turtle")+"</button></span>";}
 var DOCK=[["home","Home"],["roadmap","Roadmap"],["lectures","Lectures"],["resume","Resume"],
   ["exam","Exam"],["vocab","Vocab"],["docs","Docs"],["dashboard","Dashboard"],["assistant","Assistant"]];
-var PANEL=[["home","Home"],["roadmap","Roadmap"],["lectures","Lectures"],["resume","Start where you left"],
-  ["exam","Exam Prep"],["vocab","Vocab"],["docs","Docs"],["dashboard","Dashboard"],
-  ["assistant","Assistant"],["profile","Profile"]];
+var PANEL=[["home","Home"],["roadmap","Roadmap"],["lectures","Lectures"],["diagnostic","Diagnostic"],
+  ["exam","Exam Prep"],["vocab","Vocab Vault"],["docs","Documents"],["dashboard","Dashboard"],
+  ["assistant","AI Assistant"],["resume","Start where you left"],["profile","Profile"]];
 var BOTTOM=[["home","Home"],["roadmap","Roadmap"],["lectures","Lectures"],["vocab","Vocab"],["assistant","Assistant"]];
 
 /* ---------- background: DotField + CursorGlow ---------- */
@@ -126,9 +126,9 @@ var BOTTOM=[["home","Home"],["roadmap","Roadmap"],["lectures","Lectures"],["voca
   var letters="HAMZA".split("").map(function(ch,i){
     return '<span class="ltr" style="animation-delay:'+(i*140)+'ms">'+ch+"</span>";}).join("");
   el.innerHTML='<div class="intro-card" id="introCard">'+
-    '<div class="intro-stage" style="animation-delay:.15s"><div class="intro-kicker">Boarding · Goethe-Zertifikat B1</div></div>'+
     '<div class="intro-stage" style="animation-delay:.3s"><div class="intro-photo"><b>H</b>'+
       '<img src="assets/intro.jpg" alt="" onerror="this.remove()" /></div></div>'+
+    '<div class="intro-stage" style="animation-delay:.15s"><div class="intro-kicker">Boarding · Goethe-Zertifikat B1</div></div>'+
     '<div class="intro-name" aria-label="HAMZA">'+letters+"</div>"+
     '<div class="intro-stage" style="animation-delay:1.05s"><p class="intro-mission">Mission Far from Home</p></div>'+
     '<div class="intro-stage" style="animation-delay:1.55s"><div class="intro-route"><span>Gujranwala</span>'+
@@ -136,8 +136,8 @@ var BOTTOM=[["home","Home"],["roadmap","Roadmap"],["lectures","Lectures"],["voca
     '<div class="intro-stage" style="animation-delay:2.2s"><div class="intro-pass">'+
       "<span><small>Passenger</small><b>HAMZA</b></span><span><small>Gate</small><b>B1</b></span>"+
       "<span><small>Journey</small><b>80 Tage</b></span><span><small>Seat</small><b>1A · Focus</b></span></div></div>"+
-    '<div class="intro-stage" style="animation-delay:2.75s"><p class="intro-line">Jeden Tag ein Schritt. Kein Fluff, keine Ausreden.</p>'+
-      '<div class="intro-progress"><i></i></div></div></div>';
+    '<div class="intro-stage" style="animation-delay:2.75s"><p class="intro-line">Jeden Tag ein Schritt — roz ek qadam Deutschland ki taraf.</p>'+
+      '<div class="intro-progress"><i></i></div>'+'<p class="intro-skip">Tap to skip</p></div></div>';
   requestAnimationFrame(function(){requestAnimationFrame(function(){
     var card=document.getElementById("introCard");if(card)card.classList.add("play");});});
   var done=false;
@@ -172,6 +172,9 @@ function initReveals(root){
       en.target.classList.add("in");revealIO.unobserve(en.target);}});
   },{rootMargin:"0px 0px -20% 0px"});
   els.forEach(function(el){revealIO.observe(el);});
+  setTimeout(function(){els.forEach(function(el){
+    var r=el.getBoundingClientRect();
+    if(r.top<innerHeight*.8)el.classList.add("in");});},800);
 }
 function rv(personality,i,cap,per){
   var delay=Math.min(cap==null?460:cap,(i||0)*(per==null?80:per));
@@ -210,9 +213,10 @@ function bindJelly(root){
       var dx=(e.clientX-r.left)/r.width-.5,dy=(e.clientY-r.top)/r.height-.5;
       el.classList.remove("settle");el.classList.add("jelly-live");
       el.style.transform="perspective(800px) translate("+(dx*13)+"px,"+(dy*11-6)+"px) "+
-        "rotateX("+(-dy*7)+"deg) rotateY("+(dx*9)+"deg) scale(1.02)";
-      el.style.borderRadius=(22+Math.abs(dx)*10)+"px "+(22+Math.abs(dy)*8)+"px "+
-        (22+Math.abs(dx)*8)+"px "+(22+Math.abs(dy)*10)+"px";
+        "rotateX("+(-dy*7)+"deg) rotateY("+(dx*9)+"deg) scale("+(1.02+Math.max(Math.abs(dx),Math.abs(dy))*.038)+")";
+      var swell=40,base=16;
+      el.style.borderRadius=(dy<0&&dx<0?swell:base)+"px "+(dy<0&&dx>=0?swell:base)+"px "+
+        (dy>=0&&dx>=0?swell:base)+"px "+(dy>=0&&dx<0?swell:base)+"px";
     });
     el.addEventListener("pointerleave",function(){
       el.classList.remove("jelly-live");
@@ -328,7 +332,7 @@ function authView(){
   var signup=authMode==="signup";
   app.innerHTML='<div class="view-enter auth-wrap">'+
    '<div class="eyebrow">Mission Far from Home</div>'+
-   '<h1>B1 Mastermind</h1><p class="lede">80-day Goethe B1 system. Login karo — tumhari progress, streak, errors aur vocab sirf tumhari.</p>'+
+   '<h1>Mission <em style="font-style:italic">Far from Home</em></h1><p class="lede">B1 Mastermind — 80-day Goethe B1 system. Login karo, tumhari progress, streak, errors aur vocab sirf tumhari.</p>'+
    '<div class="glass glass-strong feature" style="margin-top:22px">'+
    '<div class="tabs" role="tablist"><button type="button" class="chip" data-auth="login" data-active="'+(!signup)+'">Log in</button>'+
    '<button type="button" class="chip" data-auth="signup" data-active="'+signup+'">Sign up</button></div>'+
@@ -347,7 +351,7 @@ function authView(){
      (signup?"Create account":"Log in")+"</button>"+
    '<div class="err" id="form-err" style="text-align:center"></div></form>'+
    (signup?"":'<p style="text-align:center;margin:14px 0 0"><a href="#" id="forgot">Password bhool gaye?</a></p>')+
-   "</div><p style='text-align:center'><small class='dim'>Har user ka data Row Level Security se alag aur mehfooz hai.</small></p></div>";
+   "</div><p style='text-align:center'><small class='dim'>Har user ki progress, streak aur errors sirf usi ke account mein rehte hain.</small></p></div>";
   app.querySelectorAll("[data-auth]").forEach(function(b){b.onclick=function(){authMode=b.dataset.auth;authNotice="";authView();};});
   var pw=document.getElementById("password");
   if(signup)pw.addEventListener("input",function(){var s=pwScore(pw.value),bar=document.getElementById("pwBar");
@@ -358,7 +362,7 @@ function authView(){
   if(fg)fg.onclick=async function(ev){ev.preventDefault();
     var email=document.getElementById("email").value.trim();
     if(!validEmail(email)){fieldErr("email","Pehle sahi email likho, phir reset link bhejte hain.");return;}
-    if(!sb){toast("Supabase load nahi hua — internet check karo.");return;}
+    if(!sb){toast("Connection issue hai — internet check karke dobara try karo.");return;}
     var r=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
     authNotice=r.error?("Reset link nahi gaya: "+r.error.message):"Password reset link tumhare email par bhej diya hai — inbox check karo.";
     authView();};
@@ -375,7 +379,7 @@ function authView(){
       ok=fieldErr("confirm",conf===pass?"":"Dono passwords match nahi kar rahe.")&&ok;
     }
     if(!ok)return;
-    if(!sb){fieldErr("form","Supabase load nahi hua — internet check karke refresh karo.");return;}
+    if(!sb){fieldErr("form","Connection issue hai — internet check karke refresh karo.");return;}
     var btn=document.getElementById("authBtn");btn.disabled=true;
     btn.textContent=signup?"Account ban raha hai…":"Login ho raha hai…";
     try{
@@ -418,20 +422,20 @@ function missionCard(){
    '<span class="mission-top"><span class="mt-l">'+icon("plane")+"Mission ID · Goethe B1</span>"+
    '<span class="gate-pill">Gate B1 · Seat 1A</span></span>'+
    '<span class="mission-photo" style="display:block"><img src="assets/mission.jpg" alt="Hamza — Pakistan to Deutschland" />'+
-   '<svg class="route-svg" viewBox="0 0 540 288" preserveAspectRatio="none" aria-hidden="true">'+
-   '<path d="M28 238 Q 270 120 512 208" fill="none" stroke="#2dd4bf" stroke-width="2.4" stroke-dasharray="7 8" opacity=".85"/>'+
-   '<circle cx="28" cy="238" r="6" fill="#2dd4bf"/><circle cx="512" cy="208" r="6" fill="#ff7a18"/></svg>'+
+   '<svg class="route-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+
+   '<path d="M3 97 C32 93 68 58 96 11" fill="none" stroke="#2dd4bf" stroke-width="1.2" stroke-dasharray="4 3.2" opacity=".9"/>'+
+   '<circle cx="3" cy="97" r="2.2" fill="#ff7a18"/><circle cx="96" cy="11" r="2.2" fill="#2dd4bf"/></svg>'+
    '<span class="shade"></span>'+
    '<span class="mission-nameblock"><span class="mission-name">'+letters+"</span>"+
    '<span class="mission-sub" style="display:block">Mission Far from Home</span></span></span>'+
    '<span class="mission-body" style="display:block">'+
    '<span class="route"><span>Gujranwala</span><span class="line"><span class="plane-badge">'+icon("plane")+"</span></span><span>Deutschland</span></span>"+
    '<span class="mission-stats" style="display:grid">'+
-   '<span><b data-count="'+cur+'">0</b><span>Current day</span></span>'+
-   '<span><b data-count="'+done+'" data-suffix="/80">0/80</b><span>Completed</span></span>'+
-   '<span><b data-count="'+S.errors.length+'">0</b><span>Open errors</span></span></span>'+
-   '<span class="progress mission-stage" style="display:block;animation-delay:.55s"><i style="width:'+pct+'%"></i></span>'+
-   '<span class="board-row mission-stage" style="display:flex;animation-delay:.7s">'+
+   '<span class="mission-stage" style="animation-delay:1.1s"><span>Current day</span><b>Day <span data-count="'+cur+'">0</span>/80</b></span>'+
+   '<span class="mission-stage" style="animation-delay:1.22s"><span>Completed</span><b><span data-count="'+done+'">0</span> days</b></span>'+
+   '<span class="mission-stage" style="animation-delay:1.34s"><span>Open errors</span><b data-count="'+S.errors.length+'">0</b></span></span>'+
+   '<span class="progress mission-stage" style="display:block;animation-delay:1.3s"><i style="width:'+pct+'%"></i></span>'+
+   '<span class="board-row mission-stage" style="display:flex;animation-delay:1.45s">'+
    '<span class="bl">Start where you left — Day '+resumeDay+"</span>"+
    '<span class="board">Board '+icon("arrow")+"</span></span>"+
    "</span></button></div>";
@@ -447,11 +451,11 @@ function homeHeader(){
 function homeView(){
   var done=completedCount(),cur=currentDay(),pct=Math.round(done/80*100);
   var resumeDay=(S.resume&&S.resume.day)||cur;
-  var circ=2*Math.PI*62;
+  var circ=2*Math.PI*52;
   var words=["Präteritum","Relativsätze","Konjunktiv II","Passiv","Genitiv","Meinung äußern",
     "Hören","Schreiben","Sprechen","Lesen","Wortschatz","Grammatik","Deutschland","Ausbildung"];
   var track=words.concat(words).map(function(w){
-    return "<span>"+w+" <b>✦</b></span>";}).join("");
+    return "<span>"+w+" <b>●</b></span>";}).join("");
   var examCards=C.EXAM_MODULES.map(function(m,i){
     var ic={Lesen:"lectures",Hören:"headphones",Schreiben:"pen",Sprechen:"mic"}[m.name]||"exam";
     return '<section class="glass list-card feature-card jelly rv rv-tilt" style="animation-delay:'+(i*80)+'ms">'+
@@ -471,28 +475,27 @@ function homeView(){
   var next=[];for(var d=cur;d<Math.min(80,cur+3)+1;d++)next.push(d);
   app.innerHTML='<div class="view-enter">'+homeHeader()+
    '<section class="hero"><div class="rv rv-left">'+
-   '<span class="briefing-pill">'+icon("star")+"Goethe-Zertifikat B1 · 80 days · "+dayDate(1)+" → "+dayDate(80)+"</span>"+
+   '<span class="briefing-pill">✨ Goethe-Zertifikat B1 · 80 days · '+dayDate(1)+" → "+dayDate(80)+"</span>"+
    "<h1>Mission<span class='l2'>Far from Home</span></h1>"+
-   '<p class="hero-tag">kein Fluff. keine Ausreden. nur Ergebnisse.</p>'+
-   '<p class="lede">Assalam-o-Alaikum, '+esc(displayName().split(" ")[0])+
-   ". Aaj ka din <strong style='color:var(--teal)'>Day "+cur+" — "+esc(C.ROADMAP[cur-1])+
-   "</strong> hai. Deep theory, Confusion Gate, phir 16-question arena — roz ek qadam Deutschland ki taraf.</p>"+
+   '<p class="hero-tag">kein Fluff, nur Fortschritt —</p>'+
+   '<p class="lede">80 din, ek system: deep theory, Confusion Gate, 16-question arena. Aaj <strong style="color:var(--teal)">Day '+cur+' — '+esc(C.ROADMAP[cur-1])+
+   "</strong> hai — roz ek qadam Deutschland ki taraf.</p>"+
    '<div class="hero-ctas"><button class="btn btn-cta" data-go="lecture" data-day="'+resumeDay+'">'+
      icon("resume")+"Continue Day "+resumeDay+"</button>"+
    '<button class="btn btn-ghost" data-go="roadmap">The 80-day journey '+icon("arrow")+"</button></div>"+
    '<div class="stat-pills">'+
-   '<span class="stat-pill">'+icon("flame")+"<b>"+streak()+"</b> day streak</span>"+
-   '<span class="stat-pill">'+icon("check")+"<b>"+done+"/80</b> days done</span>"+
-   '<span class="stat-pill">'+icon("target")+"<b>"+accuracy()+"%</b> arena accuracy</span>"+
-   '<span class="stat-pill">'+icon("list")+"<b>"+S.errors.length+"</b> open errors</span></div>"+
+   '<span class="stat-pill">'+icon("target")+"<b>"+S.attempts.length+"</b> attempts</span>"+
+   '<span class="stat-pill">'+icon("check")+"<b>"+accuracy()+"%</b> accuracy</span>"+
+   '<span class="stat-pill">'+icon("vocab")+"<b>"+Object.keys(S.vocab).filter(function(k){return S.vocab[k].known;}).length+"</b> words known</span>"+
+   '<span class="stat-pill">'+icon("flame")+"<b>Day 2+3</b> live</span></div>"+
    "</div>"+missionCard()+"</section>"+
    (S.dbError?'<div class="notice warn">Progress sync mein chhoti si rukawat hai — pareshan na ho, tumhara kaam safe hai. '+
      '<button class="btn btn-ghost" id="syncRetry" style="min-height:44px">Dobara try karo</button></div>':"")+
    '<section class="glass glass-strong continue-card jelly rv rv-rise">'+
    '<div class="ring-wrap"><svg width="144" height="144" viewBox="0 0 144 144">'+
-   '<circle class="ring-bg" cx="72" cy="72" r="62"/>'+
-   '<circle class="ring-fg" cx="72" cy="72" r="62" stroke-dasharray="'+circ+'" stroke-dashoffset="'+(circ*(1-done/80))+'"/></svg>'+
-   '<div class="ring-centre"><b data-count="'+pct+'" data-suffix="%">0%</b><span>complete</span></div></div>'+
+   '<circle class="ring-bg" cx="72" cy="72" r="52"/>'+
+   '<circle class="ring-fg" cx="72" cy="72" r="52" stroke-dasharray="'+circ+'" stroke-dashoffset="'+(circ*(1-done/80))+'"/></svg>'+
+   '<div class="ring-centre"><b data-count="'+pct+'" data-suffix="%">0%</b><span>'+done+'/80 days</span></div></div>'+
    '<div class="continue-main"><div class="eyebrow">Start where you left</div>'+
    '<h2 style="margin:4px 0">Day '+resumeDay+" — "+esc(C.ROADMAP[resumeDay-1])+"</h2>"+
    '<p style="color:var(--dim);margin:0 0 16px">'+dayDate(resumeDay)+" · "+esc(phaseOf(resumeDay).name)+
@@ -513,7 +516,7 @@ function homeView(){
      return '<button type="button" class="glass list-card explore-card jelly rv rv-swing" style="animation-delay:'+Math.min(460,i*115)+'ms" data-go="'+x[0]+'">'+
       '<span class="icon-tile">'+icon(x[0])+'</span><span class="explore-t">'+x[1]+
       '</span><span class="explore-s">'+x[2]+'</span><span class="explore-open">Open '+icon("arrow")+"</span></button>";}).join("")+
-   '<button type="button" class="glass list-card explore-card jelly rv rv-swing" style="animation-delay:460ms" data-go="lecture" data-day="'+resumeDay+'">'+
+   '<button type="button" class="glass glass-strong list-card explore-card jelly rv rv-swing" style="animation-delay:460ms" data-go="lecture" data-day="'+resumeDay+'">'+
      '<span class="icon-tile">'+icon("resume")+'</span><span class="explore-t">Resume</span>'+
      '<span class="explore-s">Day '+resumeDay+" — "+esc(C.ROADMAP[resumeDay-1])+'</span>'+
      '<span class="explore-open">Open '+icon("arrow")+"</span></button>"+
@@ -522,15 +525,19 @@ function homeView(){
    '<div class="grid cols4">'+next.map(function(d,i){
      var p=S.progress[d],isDone=p&&p.status==="completed";
      return '<button type="button" class="glass list-card next-card jelly rv rv-row" style="animation-delay:'+Math.min(520,i*65)+'ms" data-go="lecture" data-day="'+d+'">'+
-      '<span class="nc-day">Day '+d+(isDone?" · done ✓":"")+'</span>'+
+      '<span style="display:flex;align-items:center;gap:10px"><span class="icon-tile sm">'+icon("calendar")+'</span>'+
+      '<span class="nc-s">'+dayDate(d)+'</span></span>'+
+      '<span class="nc-day">Day '+d+" · "+esc(phaseOf(d).name)+(isDone?" · done ✓":"")+'</span>'+
       '<span class="nc-t" style="display:block">'+esc(C.ROADMAP[d-1])+"</span>"+
-      '<span class="nc-s">'+dayDate(d)+" · "+esc(phaseOf(d).name)+"</span></button>";}).join("")+"</div>"+
+      '<span class="explore-open">Lecture kholo '+icon("arrow")+"</span></button>";}).join("")+"</div>"+
    sectionTitle("Four Phases","Bridge se exam tak — har phase ka apna kaam.")+
    '<div class="grid cols4">'+C.PHASES.map(function(p,i){
      var pd=0;for(var d=p.from;d<=p.to;d++)if(S.progress[d]&&S.progress[d].status==="completed")pd++;
      return '<section class="glass list-card feature-card phase-card jelly rv rv-scale" style="animation-delay:'+(i*80)+'ms">'+
       '<span class="ghost-num">'+p.id+"</span>"+
-      '<div class="eyebrow">Phase '+p.id+" · "+p.range+"</div><h3>"+esc(p.name)+"</h3>"+
+      '<span style="display:flex;align-items:center;justify-content:space-between"><span class="icon-tile">'+icon("roadmap")+'</span>'+
+      '<strong style="color:var(--teal)">'+pd+"/"+(p.to-p.from+1)+'</strong></span>'+
+      '<div class="eyebrow" style="margin-top:12px">Phase '+p.id+" · "+p.range+"</div><h3>"+esc(p.name)+"</h3>"+
       "<p>"+esc(p.tagline)+'</p><div class="progress" style="margin:14px 0 8px"><i style="width:'+
       Math.round(pd/(p.to-p.from+1)*100)+'%"></i></div>'+
       '<strong style="color:var(--teal)">'+pd+" / "+(p.to-p.from+1)+" done</strong></section>";}).join("")+"</div>"+
@@ -543,8 +550,12 @@ function homeView(){
    '<section class="glass list-card feature-card jelly rv rv-rise" style="animation-delay:160ms"><span class="icon-tile">'+icon("vocab")+
      "</span><h3>"+Object.keys(S.vocab).filter(function(k){return S.vocab[k].known;}).length+
      ' words known</h3><p>Spaced repetition schedule khud banta hai.</p></section></div>'+
-   '<footer class="glass home-footer rv rv-fade"><div class="hf-t">Jeden Tag ein Schritt.</div>'+
-   "<p>Mission Far from Home · Gujranwala → Deutschland · Goethe-Zertifikat B1</p></footer>"+
+   '<footer class="glass home-footer rv rv-fade"><h2 style="margin:0">Mission <em>Far from Home</em></h2>'+
+   '<div class="hf-t">Jeden Tag ein Schritt.</div>'+
+   "<p>Gujranwala → Deutschland · Goethe-Zertifikat B1 · 80 Tage</p>"+
+   '<p style="display:flex;gap:9px;flex-wrap:wrap;justify-content:center;margin-top:16px">'+
+   [["roadmap","Roadmap"],["lectures","Lectures"],["exam","Exam"],["vocab","Vocab"],["docs","Documents"]].map(function(x){
+     return '<button type="button" class="chip" data-go="'+x[0]+'">'+x[1]+"</button>";}).join("")+"</p></footer>"+
    "</div>";
   var sr=document.getElementById("syncRetry");
   if(sr)sr.onclick=async function(){sr.disabled=true;sr.textContent="Try ho raha hai…";
@@ -558,13 +569,13 @@ function lecCard(day,i){
   var p=S.progress[day],isDone=p&&p.status==="completed";
   return '<button type="button" class="glass list-card lec-card jelly rv rv-row'+(isDone?" done":"")+
    '" style="animation-delay:'+Math.min(520,(i%12)*65)+'ms" data-go="lecture" data-day="'+day+'">'+
-   '<span class="lc-top"><span class="icon-tile sm">'+icon(C.AUTHORED[day]?"lectures":"file")+"</span>"+
+   '<span class="lc-top"><span class="icon-tile sm">'+icon(isDone?"check":"lectures")+"</span>"+
    '<span class="lc-date">'+dayDate(day)+"</span></span>"+
    '<span class="lc-eyebrow">Day '+day+" · Lecture</span>"+
    '<span class="lc-t">'+esc(C.ROADMAP[day-1])+"</span>"+
    '<span class="lc-status'+(isDone?" done":"")+'">'+
    (isDone?icon("check")+"Completed"+(p.arena_total?" · arena "+p.arena_score+"/"+p.arena_total:"")
-     :(C.AUTHORED[day]?"Full lecture live":"Standalone intro live"))+"</span></button>";
+     :(day===1?"Start diagnostic":C.AUTHORED[day]?"Open full lecture":"Open lecture page"))+"</span></button>";
 }
 function lecturesView(){
   app.innerHTML='<div class="view-enter"><div class="eyebrow">Library · saare open</div>'+
@@ -573,9 +584,9 @@ function lecturesView(){
    '<div class="search-pill">'+icon("search")+
    '<input id="lecSearch" type="text" placeholder="Lecture search karo… (maslan Passiv)" aria-label="Search lectures" /></div>'+
    '<div class="phase-chips" id="phaseChips">'+
-   '<button type="button" class="chip" data-phase="0" data-active="'+(lecPhase===0)+'">All phases</button>'+
+   '<button type="button" class="chip" data-phase="0" data-active="'+(lecPhase===0)+'">All 80</button>'+
    C.PHASES.map(function(p){return '<button type="button" class="chip" data-phase="'+p.id+
-     '" data-active="'+(lecPhase===p.id)+'">Phase '+p.id+" · "+esc(p.name)+"</button>";}).join("")+
+     '" data-active="'+(lecPhase===p.id)+'">Phase '+p.id+" · "+p.range+"</button>";}).join("")+
    '</div><div id="lecList"></div></div>';
   var list=document.getElementById("lecList");
   function draw(q){
@@ -606,6 +617,8 @@ function roadmapView(){
   app.innerHTML='<div class="view-enter roadmap-wrap"><div class="eyebrow">80 Days · '+
    dayDate(1)+" → "+dayDate(80)+"</div><h1>Roadmap</h1>"+
    '<p class="lede">Phase 1 Bridge + Präteritum, Phase 2 Core B1 Grammar, Phase 3 Skills in Goethe format, Phase 4 Exam. Har module 60/100 alag chahiye.</p>'+
+   '<div class="phase-chips">'+C.PHASES.map(function(p){
+     return '<a class="chip" href="#phase-'+p.id+'" style="text-decoration:none">Phase '+p.id+" · "+p.range+"</a>";}).join("")+"</div>"+
    C.PHASES.map(function(p){
      var items="";
      for(var d=p.from;d<=p.to;d++){
@@ -618,17 +631,20 @@ function roadmapView(){
         '<span class="lc-t">'+esc(C.ROADMAP[d-1])+"</span>"+
         '<span class="lc-status'+(isDone?" done":"")+'">'+
         (isDone?"Completed":d===cur?"Aaj ka din — current":"Tap for details")+"</span></button></div>";}
-     return '<section class="phase-block"><span class="phase-ghost">'+p.id+"</span>"+
-      sectionTitle("Phase "+p.id+" — "+p.name,p.range+" · "+p.tagline)+
-      '<div class="timeline">'+items+"</div></section>";}).join("")+"</div>";
+     var pd=0;for(var dd=p.from;dd<=p.to;dd++)if(S.progress[dd]&&S.progress[dd].status==="completed")pd++;
+     return '<section class="phase-block" id="phase-'+p.id+'"><span class="phase-ghost">'+p.id+"</span>"+
+      sectionTitle("Phase "+p.id+" — "+p.name,p.range+" · "+p.tagline+" · "+pd+"/"+(p.to-p.from+1)+" done")+
+      '<div class="progress" style="height:8px"><i style="width:'+Math.round(pd/(p.to-p.from+1)*100)+'%"></i></div>'+
+      '<div class="timeline">'+items+'</div><div id="sheet-'+p.id+'"></div></section>';}).join("")+"</div>";
   app.querySelectorAll("[data-sheet]").forEach(function(b){
     b.onclick=function(){openSheet(+b.dataset.sheet);};});
   afterRender();
 }
 function openSheet(day){
   var parent=C.PARENTS[day],p=S.progress[day],isDone=p&&p.status==="completed";
-  var root=document.getElementById("sheetRoot");
-  root.innerHTML='<div class="detail-sheet" id="sheetBack"><div class="sheet" role="dialog" aria-modal="true" aria-label="Day '+day+' details">'+
+  document.querySelectorAll("[id^=sheet-]").forEach(function(x){x.innerHTML="";});
+  var root=document.getElementById("sheet-"+phaseOf(day).id);if(!root)return;
+  root.innerHTML='<section class="glass glass-strong sheet-in" style="margin-top:18px" aria-label="Day '+day+' details">'+
    '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px">'+
    '<div><div class="eyebrow">Day '+day+" · "+dayDate(day)+" · "+esc(phaseOf(day).name)+"</div>"+
    "<h2 style='margin:4px 0'>"+esc(C.ROADMAP[day-1])+"</h2></div>"+
@@ -638,16 +654,15 @@ function openSheet(day){
    '<p style="color:var(--dim)">'+(isDone?"✓ Completed"+(p.arena_total?" · arena "+p.arena_score+"/"+p.arena_total:"")
      :(C.AUTHORED[day]?"Full deep theory + 20 vocab + 16-question arena live hai."
        :"Standalone introduction live hai; full deep theory is din par authored hogi."))+"</p>"+
-   '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">'+
+   '<p style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">'+
    '<button class="btn btn-solid" id="sheetOpen">Open lecture '+icon("arrow")+"</button>"+
-   '<button class="btn btn-ghost" id="sheetCancel">Band karo</button></div>'+
-   "</div></div>";
+   '<button class="btn btn-ghost" id="sheetCancel">Band karo</button></p></section>';
   function close(){root.innerHTML="";}
   document.getElementById("sheetClose").onclick=close;
   document.getElementById("sheetCancel").onclick=close;
-  document.getElementById("sheetBack").addEventListener("click",function(e){
-    if(e.target.id==="sheetBack")close();});
-  document.getElementById("sheetOpen").onclick=function(){close();go("lecture",day);};
+  document.getElementById("sheetOpen").onclick=function(){go("lecture",day);};
+  root.scrollIntoView({behavior:REDUCED?"auto":"smooth",block:"nearest"});
+  bindJelly(root);
 }
 
 /* ---------- lecture ---------- */
@@ -661,6 +676,7 @@ function lectureView(day){
    (p&&p.status==="completed"?'<p><span class="chip" data-active="true">'+icon("check")+
      "Completed"+(p.arena_total?" · arena "+p.arena_score+"/"+p.arena_total:"")+"</span></p>":"")+
    sectionTitle("Deep Theory","Pehle parent topic, phir aaj ka slice — standalone, koi assumption nahi.")+
+   (auth?'<p style="margin:-6px 0 16px"><button class="btn btn-ghost" id="theoryPdfTop">'+icon("download")+"Theory PDF</button></p>":"")+
    '<section class="glass theory-section rv rv-rise"><header class="theory-head">'+
    '<span class="theory-num">0</span><span>'+
    '<span class="theory-layer">Topic introduction — standalone</span><h3>'+esc(parent.name)+" hai kya?</h3></span></header>"+
@@ -675,13 +691,13 @@ function lectureView(day){
   if(auth){
     html+='<div class="glass surface-rule rv rv-left"><span class="eyebrow">Surface rule</span>'+
      '<span class="sr-v">'+esc(auth.surface)+"</span></div>"+
-     auth.theory+
+     auth.theory.replace(/theory-num">(\d+)</g,function(m,n){return 'theory-num">'+(+n+1)+"<";})+
      '<section class="glass theory-section rv rv-rise"><header class="theory-head">'+
      '<span class="theory-num">★</span><span>'+
      '<span class="theory-layer">Exactly 20 words</span><h3>Vocabulary — Day '+day+"</h3></span></header>"+
      '<div class="vocab-grid" style="margin-top:14px">'+
      auth.vocab.map(function(w,i){return '<div class="vocab-item"><span class="vn">'+(i+1)+
-       '</span><span class="w de">'+esc(w[0])+"</span>"+speakBtn(w[0])+
+       '</span><span style="flex:1"><span class="w de">'+esc(w[0])+'</span><br><small class="de">'+esc(w[2]||"")+"</small></span>"+speakBtn(w[0])+
        '<span class="m">'+esc(w[1])+"</span></div>";}).join("")+
      '</div><p style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">'+
      '<button class="btn btn-ghost" data-go="vocab">Flashcards mein revise karo</button>'+
@@ -694,8 +710,8 @@ function lectureView(day){
      '<p><button class="btn btn-solid" data-go="lecture" data-day="'+currentDay()+'">Current day par wapas</button></p></section>';
   }
   app.innerHTML=html+"</div>";bindGo(app);
-  var pdf=document.getElementById("theoryPdf");
-  if(pdf)pdf.onclick=function(){printTheory(day);};
+  ["theoryPdf","theoryPdfTop"].forEach(function(id){var pdf=document.getElementById(id);
+    if(pdf)pdf.onclick=function(){printTheory(day);};});
   if(auth)renderGate(day);
   afterRender();
 }
@@ -720,11 +736,12 @@ function renderGate(day){
     box.innerHTML='<div class="eyebrow">Confusion Gate</div><h3>Clear ✓ — arena open hai</h3>'+
      '<p style="color:var(--dim)">16 questions, auto-next. Har ghalti error list mein jayegi.</p>';
     startArena(day);return;}
-  box.innerHTML='<div class="eyebrow">Confusion Gate</div><h3>Koi confusion baaki hai?</h3>'+
+  box.innerHTML='<div class="eyebrow" style="color:var(--teal)">Confusion Gate</div><h3>Koi confusion baaki hai?</h3>'+
    '<p>Theory parh li? Agar kuch atka hai to pehle Any Doubt se pooch lo — exercise us ke baad hi faida degi.</p>'+
-   '<p style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">'+
-   '<button class="btn btn-cta" id="gateClear">All clear — arena shuru karo</button>'+
-   '<button class="btn btn-ghost" id="gateDoubt">I have a confusion</button></p>';
+   '<p class="gate-btns">'+
+   '<button class="btn btn-cta" id="gateClear">All clear — arena unlock karo</button>'+
+   '<button class="btn btn-ghost" id="gateDoubt">'+icon("assistant")+'I have a confusion</button></p>'+
+   '<div class="locked-arena">'+icon("shield")+'<span>Exercise arena gate clear karne par khulega — 16 questions, 4 types.</span></div>';
   document.getElementById("gateClear").onclick=function(){gateState[day]="clear";renderGate(day);};
   document.getElementById("gateDoubt").onclick=function(){toggleDoubt(true);};
 }
@@ -751,14 +768,19 @@ function drawQuestion(){
   var qs=C.AUTHORED[arena.day].arena;
   if(arena.idx>=qs.length){
     completeDay(arena.day,arena.score,qs.length);markActivity();
+    var byKind={};qs.forEach(function(qq){byKind[qq.kind]=(byKind[qq.kind]||0)+1;});
     box.innerHTML='<section class="glass glass-strong" style="text-align:center">'+
      '<div class="result-trophy">'+icon("trophy")+"</div>"+
      '<div class="eyebrow" style="margin-top:16px">Arena complete</div>'+
      "<h2>Score: "+arena.score+" / "+qs.length+"</h2>"+
      '<p style="color:var(--dim)">Progress tumhare account mein save ho gayi. Ghalat jawab error list mein hain — Dashboard se dekho.</p>'+
+     '<div class="grid cols4" style="margin:18px 0;text-align:left">'+
+     [["mcq","MCQ"],["fill","Fill-in"],["builder","Builder"],["double","Conversion"]].map(function(k){
+       return '<section class="glass list-card"><div class="eyebrow">'+k[1]+'</div><h3>'+(byKind[k[0]]||0)+' questions</h3></section>';}).join("")+"</div>"+
      '<p style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">'+
      '<button class="btn btn-solid" data-go="lecture" data-day="'+Math.min(80,arena.day+1)+'">Next day '+icon("arrow")+"</button>"+
-     '<button class="btn btn-ghost" data-go="dashboard">Dashboard</button></p></section>';
+     '<button class="btn btn-ghost" data-go="vocab">Vocab revise</button>'+
+     '<button class="btn btn-ghost" data-go="dashboard">Error list</button></p></section>';
     bindGo(box);bindJelly(box);return;
   }
   var q=qs[arena.idx];arena.answered=false;arena.picked=[];
@@ -774,8 +796,11 @@ function drawQuestion(){
     (q.kind==="double"?"form1 + form2":"Apna jawab likho")+'" aria-label="Your answer" style="margin-top:14px" />'+
     '<p style="margin-top:14px"><button class="btn btn-solid" id="checkBtn">Check</button></p>';
   box.innerHTML=(arena.idx===0?typeTiles(arena.day):"")+
-   '<section class="glass"><div class="eyebrow">Exercise Arena · '+(arena.idx+1)+" / "+qs.length+
-   " · "+esc(q.concept)+"</div>"+
+   '<section class="glass"><div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center">'+
+   '<h3 style="margin:0;flex:1">Exercise Arena</h3>'+
+   '<span class="chip" data-active="true">Solved '+arena.idx+"/"+qs.length+"</span>"+
+   '<span class="chip">Score '+arena.score+"</span></div>"+
+   '<div class="eyebrow" style="margin-top:12px">Question '+(arena.idx+1)+" · "+esc(q.concept)+"</div>"+
    '<div class="progress" style="margin-top:12px"><i style="width:'+Math.round(arena.idx/qs.length*100)+'%"></i></div>'+
    '<p style="font-size:20px;font-weight:600;margin-top:18px">'+esc(q.prompt)+"</p>"+body+
    '<p><small class="dim">Hint: '+esc(q.hint)+'</small></p><div id="fb"></div></section>';
@@ -806,22 +831,28 @@ function answerArena(given,btn){
   var secs=correct?1.6:2.8;
   document.getElementById("fb").innerHTML='<div class="feedback '+(correct?"ok":"bad")+'"><strong>'+
     (correct?"✓ Sahi!":"✗ Ghalat — sahi jawab: "+esc(q.answer))+"</strong><p>"+esc(q.explanation)+"</p>"+
+    '<p style="display:flex;gap:10px;align-items:center"><strong>Sahi form suno:</strong>'+speakBtn(q.answer)+"</p>"+
     '<button class="btn btn-solid" id="nextBtn">'+(last?"Result dekho":"Next question")+"</button>"+
     '<div class="autonext"><i style="animation-duration:'+secs+'s"></i></div></div>';
   function next(){if(arena.timer){clearTimeout(arena.timer);arena.timer=null;}
     arena.idx++;drawQuestion();
     var b=document.getElementById("arenaBox");
     if(b)b.scrollIntoView({behavior:REDUCED?"auto":"smooth",block:"start"});}
+  bindGo(box);
   document.getElementById("nextBtn").onclick=next;
   if(!REDUCED)arena.timer=setTimeout(next,secs*1000);
 }
 function diagArena(){
-  var box=document.getElementById("diagBox"),idx=0,score=0;
+  var box=document.getElementById("diagBox"),idx=0,score=0,t0=Date.now(),pillars={};
   function draw(){
     if(idx>=C.DIAGNOSTIC.length){
       completeDay(1,score,C.DIAGNOSTIC.length);
+      var secs=Math.round((Date.now()-t0)/1000);
       box.innerHTML='<div class="result-trophy">'+icon("trophy")+"</div>"+
-       "<h3 style='text-align:center'>Diagnostic score: "+score+" / "+C.DIAGNOSTIC.length+"</h3>"+
+       "<h3 style='text-align:center'>Diagnostic score: "+score+" / "+C.DIAGNOSTIC.length+" · "+secs+"s</h3>"+
+       '<p style="display:flex;gap:9px;flex-wrap:wrap;justify-content:center">'+
+       Object.keys(pillars).map(function(p){var ok=pillars[p].ok===pillars[p].n;
+         return '<span class="chip" data-active="'+ok+'">'+esc(p)+" — "+(ok?"Strong":"Shaky")+"</span>";}).join("")+"</p>"+
        '<p style="color:var(--dim);text-align:center">Ghalat pillars tumhari error list mein save ho gaye hain — yehi tumhari A2-gap list hai.</p>'+
        '<p style="text-align:center"><button class="btn btn-solid" data-go="lecture" data-day="2">Day 2 shuru karo '+icon("arrow")+"</button></p>";
       bindGo(box);return;}
@@ -834,6 +865,8 @@ function diagArena(){
      '<div id="diagFb"></div>';
     box.querySelectorAll("[data-opt]").forEach(function(b){b.onclick=function(){
       var correct=b.dataset.opt===q.answer;if(correct)score++;
+      pillars[q.pillar]=pillars[q.pillar]||{ok:0,n:0};pillars[q.pillar].n++;
+      if(correct)pillars[q.pillar].ok++;
       recordAttempt(1,{id:"diag"+idx,concept:q.pillar,prompt:q.prompt,answer:q.answer,explanation:q.why},correct,b.dataset.opt);
       box.querySelectorAll(".opt").forEach(function(x){x.disabled=true;});
       b.classList.add(correct?"right":"wrong");
@@ -841,6 +874,7 @@ function diagArena(){
         (correct?"✓ Sahi!":"✗ Sahi jawab: "+esc(q.answer))+"</strong><p>"+esc(q.why)+'</p>'+
         '<button class="btn btn-solid" id="diagNext">Next</button></div>';
       document.getElementById("diagNext").onclick=function(){idx++;draw();};
+      if(!REDUCED)setTimeout(function(){if(document.getElementById("diagNext")){idx++;draw();}},2600);
     };});
   }
   draw();
@@ -862,7 +896,7 @@ function examView(){
    "</div>"+
    sectionTitle("Hören Player","Goethe Teile 2–3 sirf EK dafa play hote hain — yahan bhi wahi rule.")+
    '<section class="glass rv rv-rise"><span class="icon-tile">'+icon("headphones")+"</span>"+
-   '<h3>Teil 2 style — ek hi play</h3>'+
+   '<div class="phase-chips" id="hoerSets"></div><h3 id="hoerTitle">Teil 2 style — ek hi play</h3>'+
    '<p style="color:var(--dim)">Audio suno, phir jawab chuno. Transcript jawab ke baad khulega.</p>'+
    '<p style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">'+
    '<button class="btn btn-solid" id="hoerPlay">'+icon("resume")+"Audio chalao</button>"+
@@ -878,6 +912,9 @@ function examView(){
       "<p>"+esc(t.prompt)+"</p>"+
       '<textarea class="schreibText" data-target="'+t.words+'" rows="6" placeholder="Liebe Anna, …" aria-label="'+esc(t.label)+'"></textarea>'+
       '<p style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px">'+
+      '<button class="btn btn-ghost schreibTimer" data-min="'+t.minutes+'">'+icon("clock")+'Timer '+t.minutes+' min</button>'+
+      '<span class="chip timerOut">--:--</span>'+
+      '<button class="btn btn-ghost schreibSave">Draft save karo</button>'+
       '<button class="btn btn-solid schreibCheck">Checker chalao</button>'+
       '<span class="chip wordCount">0 / ~'+t.words+' words</span></p><div class="schreibFb"></div></section>';}).join("")+
    sectionTitle("Sprechen — 5 Folien","Teil 2 presentation ka fixed skeleton. Har Folie ka apna kaam hai.")+
@@ -886,27 +923,80 @@ function examView(){
      '<span style="color:var(--dim)">'+esc(f[1])+"</span></span></li>";}).join("")+"</ol></section>"+
    sectionTitle("Meinung Phrase Bank","Forum opinion aur Sprechen ke liye ready-made B1 phrases.")+
    '<section class="glass rv rv-rise"><div class="phrase-grid">'+
-   C.OPINION_PHRASES.map(function(p){return '<div class="phrase-item"><span class="de">'+esc(p[0])+
-     '</span><div class="pm">'+esc(p[1])+"</div></div>";}).join("")+
+   C.OPINION_PHRASES.map(function(p){return '<div class="phrase-item"><span style="display:flex;gap:10px;align-items:center;justify-content:space-between"><span class="de">'+esc(p[0])+
+     "</span>"+speakBtn(p[0])+'</span><div class="pm">'+esc(p[1])+"</div></div>";}).join("")+
    "</div></section></div>";
-  var plays=0;
+  var HOER=[
+   {t:"Set 1 · Teil 2 style — ek hi play",q:"Wann fährt der Zug nach Berlin?",
+    audio:"Achtung, eine Durchsage. Der Zug nach Berlin fährt heute nicht um neun Uhr fünfzehn, sondern um neun Uhr fünfzig von Gleis vier ab.",
+    opts:["Um 9:15 Uhr","Um 9:50 Uhr","Um 10:15 Uhr"],ans:"Um 9:50 Uhr",
+    tr:"Der Zug nach Berlin fährt heute nicht um 9:15, sondern um 9:50 von Gleis 4 ab.",
+    trap:"Pehle purani time, phir sondern ke baad asal time."},
+   {t:"Set 2 · Teil 1 style — do plays",q:"Wo treffen sich Anna und Ben?",
+    audio:"Hallo Ben, hier ist Anna. Wir treffen uns nicht im Café, sondern vor der Bibliothek. Um vier Uhr, okay?",
+    opts:["Im Café","Vor der Bibliothek","Am Bahnhof"],ans:"Vor der Bibliothek",
+    tr:"Wir treffen uns nicht im Café, sondern vor der Bibliothek. Um vier Uhr.",
+    trap:"nicht … sondern — doosri jagah asal hai."},
+   {t:"Set 3 · Teil 3 style — ek hi play",q:"Warum kommt Sara zu spät?",
+    audio:"Entschuldigung, mein Bus hatte Verspätung. Deshalb komme ich zehn Minuten zu spät zum Unterricht.",
+    opts:["Sie war krank","Der Bus hatte Verspätung","Sie hat verschlafen"],ans:"Der Bus hatte Verspätung",
+    tr:"Mein Bus hatte Verspätung. Deshalb komme ich zehn Minuten zu spät.",
+    trap:"deshalb ke pehle wajah, baad mein nateeja."},
+   {t:"Set 4 · Teil 4 style — do plays",q:"Was empfiehlt die Sprecherin?",
+    audio:"Meiner Meinung nach sollte man jeden Tag ein bisschen Deutsch hören, auch wenn man nur zehn Minuten Zeit hat.",
+    opts:["Nur am Wochenende lernen","Jeden Tag ein bisschen hören","Nur Grammatik lernen"],ans:"Jeden Tag ein bisschen hören",
+    tr:"Man sollte jeden Tag ein bisschen Deutsch hören, auch wenn man nur zehn Minuten Zeit hat.",
+    trap:"sollte = recommendation; auch wenn = concession."}];
+  var hoerIdx=0,plays=0;
+  var setsEl=document.getElementById("hoerSets");
+  function drawHoer(){
+    var s=HOER[hoerIdx];plays=0;
+    document.getElementById("hoerTitle").textContent=s.t;
+    document.getElementById("hoerCount").textContent="Plays: 0 / "+(hoerIdx%2?2:1);
+    var qEl=document.querySelector("#hoerOpts").previousElementSibling;
+    if(qEl)qEl.textContent=s.q;
+    document.getElementById("hoerOpts").innerHTML=s.opts.map(function(o){
+      return '<button type="button" class="opt" data-hoer="'+esc(o)+'">'+esc(o)+"</button>";}).join("");
+    document.getElementById("hoerFb").innerHTML="";
+    setsEl.innerHTML=HOER.map(function(x,i){
+      return '<button type="button" class="chip" data-set="'+i+'" data-active="'+(i===hoerIdx)+'">Set '+(i+1)+"</button>";}).join("");
+    setsEl.querySelectorAll("[data-set]").forEach(function(b){
+      b.onclick=function(){hoerIdx=+b.dataset.set;drawHoer();};});
+    app.querySelectorAll("[data-hoer]").forEach(function(b){b.onclick=function(){
+      var ok=b.dataset.hoer===s.ans;
+      app.querySelectorAll("[data-hoer]").forEach(function(x){x.disabled=true;});
+      b.classList.add(ok?"right":"wrong");
+      document.getElementById("hoerFb").innerHTML='<div class="feedback '+(ok?"ok":"bad")+'"><strong>'+
+        (ok?"✓ Sahi!":"✗ Sahi jawab: "+esc(s.ans))+'</strong><p>Transcript: „'+esc(s.tr)+'“</p><p>Trap: '+esc(s.trap)+"</p>"+
+        '<p style="display:flex;gap:10px;align-items:center"><strong>Transcript suno:</strong>'+speakBtn(s.tr)+"</p></div>";
+      bindGo(document.getElementById("hoerFb"));};});
+  }
   document.getElementById("hoerPlay").onclick=function(){
-    if(plays>=1){toast("Goethe rule: ye audio sirf ek dafa chalta hai.");return;}
-    plays++;document.getElementById("hoerCount").textContent="Plays: "+plays+" / 1";
-    speak("Achtung, eine Durchsage. Der Zug nach Berlin fährt heute nicht um neun Uhr fünfzehn, sondern um neun Uhr fünfzig von Gleis vier ab.",false);};
-  app.querySelectorAll("[data-hoer]").forEach(function(b){b.onclick=function(){
-    var ok=b.dataset.hoer==="Um 9:50 Uhr";
-    app.querySelectorAll("[data-hoer]").forEach(function(x){x.disabled=true;});
-    b.classList.add(ok?"right":"wrong");
-    document.getElementById("hoerFb").innerHTML='<div class="feedback '+(ok?"ok":"bad")+'"><strong>'+
-      (ok?"✓ Sahi!":"✗ Sahi jawab: Um 9:50 Uhr")+'</strong><p>Transcript: „Der Zug nach Berlin fährt heute nicht um 9:15, sondern um 9:50 von Gleis 4 ab.“ '+
-      'Trap: pehle purani time, phir <span class="de">sondern</span> ke baad asal time.</p></div>';};});
+    var limit=hoerIdx%2?2:1;
+    if(plays>=limit){toast("Goethe rule: is set ki play limit khatam.");return;}
+    plays++;document.getElementById("hoerCount").textContent="Plays: "+plays+" / "+limit;
+    speak(HOER[hoerIdx].audio,false);};
+  drawHoer();
   app.querySelectorAll(".schreibText").forEach(function(st){
     var sec=st.closest("section"),wc=sec.querySelector(".wordCount"),target=+st.dataset.target;
     st.addEventListener("input",function(){
       var n=st.value.trim()?st.value.trim().split(/\s+/).length:0;
       wc.textContent=n+" / ~"+target+" words";
       wc.style.color=(n>=target*.8&&n<=target*1.25)?"var(--teal)":"var(--orange)";});
+    var saved=localStorage.getItem("b1-draft-"+st.dataset.target+"-"+sec.querySelector(".eyebrow").textContent);
+    if(saved){st.value=saved;st.dispatchEvent(new Event("input"));}
+    sec.querySelector(".schreibSave").onclick=function(){
+      localStorage.setItem("b1-draft-"+st.dataset.target+"-"+sec.querySelector(".eyebrow").textContent,st.value);
+      toast("Draft is device par save ho gaya.");};
+    var tInt=null;
+    sec.querySelector(".schreibTimer").onclick=function(){
+      var out=sec.querySelector(".timerOut"),left=+this.dataset.min*60;
+      clearInterval(tInt);
+      function tick(){var m=Math.floor(left/60),s=left%60;
+        out.textContent=m+":"+String(s).padStart(2,"0");
+        out.style.color=left<60?"var(--orange)":"var(--teal)";
+        if(left<=0){clearInterval(tInt);toast("Waqt khatam — ab checker chalao.");}left--;}
+      tick();tInt=setInterval(tick,1000);};
     sec.querySelector(".schreibCheck").onclick=function(){
       var t=st.value,n=t.trim()?t.trim().split(/\s+/).length:0;
       var checks=[["Anrede (Liebe/Lieber/Sehr geehrte …)",/liebe|lieber|sehr geehrte/i.test(t)],
@@ -916,7 +1006,7 @@ function examView(){
         ["Word count ~"+target+" ("+Math.round(target*.8)+"–"+Math.round(target*1.25)+")",n>=target*.8&&n<=target*1.25]];
       sec.querySelector(".schreibFb").innerHTML='<div class="feedback">'+
         checks.map(function(c){return "<p style='margin:6px 0'>"+(c[1]?"✓":"✗")+" "+c[0]+"</p>";}).join("")+
-        '<p style="color:var(--dim)">Gehri examiner-style checking ke liye text Assistant / Ask Muse se bhejo.</p></div>';};
+        '<p style="color:var(--dim)">Gehri checking ke liye text Assistant mein Ask Muse se bhejo — sawal + context copy ho jayega.</p></div>';};
   });
   afterRender();
 }
@@ -934,9 +1024,13 @@ function vocabView(){
   var due=pool.filter(function(w){var m=S.vocab[w.day+"|"+w.word];return !m||m.due_at<=today;});
   flash={queue:due.length?due:pool,idx:0,flipped:false,reviewed:0};
   app.innerHTML='<div class="view-enter"><div class="eyebrow">Vocab Vault · spaced repetition</div>'+
-   "<h1>Vocabulary</h1>"+
+   "<h1>Vocabulary <em>Vault</em></h1>"+
    '<p class="lede">'+pool.length+" words authored days se · <strong style='color:var(--teal)'>"+due.length+
    " aaj due</strong> hain. Card flip karo, phir batao yaad tha ya nahi — schedule khud banta hai.</p>"+
+   '<div class="progress" style="height:10px;margin:16px 0 8px"><i style="width:'+
+     Math.round(pool.filter(function(w){var m=S.vocab[w.day+"|"+w.word];return m&&m.known;}).length/Math.max(1,pool.length)*100)+'%"></i></div>'+
+   '<p style="display:flex;gap:9px;flex-wrap:wrap"><span class="chip" data-active="true">Review queue · '+due.length+' due</span>'+
+   Object.keys(C.AUTHORED).map(function(d){return '<span class="chip">Day '+d+" · 20 words</span>";}).join("")+"</p>"+
    '<div id="flashBox"></div>'+
    sectionTitle("All Words","Har word ke saath normal + slow audio.")+
    '<div class="vocab-grid">'+
@@ -961,15 +1055,19 @@ function drawFlash(){
    '<section class="glass glass-strong flash-face flash-front">'+
    '<div class="eyebrow">Day '+w.day+" · "+(flash.idx+1)+" / "+flash.queue.length+"</div>"+
    '<div class="word">'+esc(w.word)+"</div>"+
+   '<p style="display:flex;gap:10px;align-items:center">'+speakBtn(w.word)+
+   '<span class="chip" data-active="'+!!(S.vocab[w.day+"|"+w.word]&&S.vocab[w.day+"|"+w.word].known)+'">'+
+   (S.vocab[w.day+"|"+w.word]&&S.vocab[w.day+"|"+w.word].known?"Known":"Still learning")+"</span></p>"+
    '<p style="color:var(--dim)">Tap karke flip karo</p></section>'+
    '<section class="glass glass-strong flash-face flash-back">'+
    '<div class="eyebrow">Meaning</div><div class="mean">'+esc(w.meaning)+"</div>"+
-   '<p class="ex de">'+esc(w.example)+"</p></section></div></div>"+
+   '<p class="ex de">'+esc(w.example)+"</p>"+speakBtn(w.example)+"</section></div></div>"+
    '<p style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px">'+
    '<button class="btn btn-ghost" id="flashSpeak">'+icon("volume")+"Suno</button>"+
    '<button class="btn btn-ghost" id="flashSlow">'+icon("turtle")+"Slow</button>"+
    (flash.flipped?'<button class="btn btn-cta" id="flashDont">Still learning</button>'+
      '<button class="btn btn-solid" id="flashKnow">'+icon("check")+"I know this</button>":"")+"</p>";
+  bindGo(box);
   var card=document.getElementById("flashCard");
   card.onclick=function(){flash.flipped=!flash.flipped;drawFlash();};
   card.onkeydown=function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();card.onclick();}};
@@ -995,7 +1093,18 @@ function docsView(){
    rows.map(function(r,i){return '<button type="button" class="glass list-card doc-card jelly rv rv-cascade" style="animation-delay:'+(i*80)+'ms" data-go="'+r[3]+'">'+
      '<span class="icon-tile">'+icon(r[0])+'</span><span class="explore-t">'+r[1]+
      '</span><span class="explore-s">'+r[2]+'</span><span class="explore-open">Open '+icon("arrow")+"</span></button>";}).join("")+
-   "</div></div>";
+   '</div><section class="glass rv rv-rise" style="margin-top:20px"><h3>Roadmap text copy / download</h3>'+
+   '<p style="color:var(--dim)">80 lectures ki list plain text mein — print ya share ke liye.</p>'+
+   '<p style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-solid" id="docCopy">'+icon("copy")+'Copy karo</button>'+
+   '<button class="btn btn-ghost" id="docDl">'+icon("download")+'Download .txt</button></p><div id="docMsg"></div></section></div>';
+  function roadmapText(){return C.ROADMAP.map(function(t,i){return "Day "+(i+1)+" — "+t+" ("+dayDate(i+1)+")";}).join("\n");}
+  var dc=document.getElementById("docCopy"),dd=document.getElementById("docDl");
+  if(dc)dc.onclick=async function(){try{await navigator.clipboard.writeText(roadmapText());
+    document.getElementById("docMsg").innerHTML='<div class="notice">Copy ho gaya.</div>';}
+    catch(e){toast("Copy nahi hua — dobara try karo.");}};
+  if(dd)dd.onclick=function(){var a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([roadmapText()],{type:"text/plain"}));
+    a.download="b1-mastermind-roadmap.txt";a.click();};
   bindGo(app);afterRender();
 }
 
@@ -1011,17 +1120,21 @@ function dashboardView(){
   S.errors.forEach(function(e){concepts[e.concept]=(concepts[e.concept]||0)+1;});
   var gaps=Object.keys(concepts).sort(function(a,b){return concepts[b]-concepts[a];}).slice(0,8);
   var maxGap=gaps.length?concepts[gaps[0]]:1;
-  var stats=[["flame",streak(),"Day streak"],["check",done+"/80","Days done"],
-    ["target",accuracy()+"%","Arena accuracy"],["vocab",known,"Words known"],
-    ["list",S.errors.length,"Open errors"]];
+  var stats=[["flame",streak(),"","Day streak"],["check",done,"/80","Days done"],
+    ["target",accuracy(),"%","Arena accuracy"],["vocab",known,"","Words known"],
+    ["list",S.errors.length,"","Open errors"]];
   app.innerHTML='<div class="view-enter"><div class="eyebrow">Tumhari progress</div><h1>Dashboard</h1>'+
    '<div class="stat-grid">'+stats.map(function(s,i){
      return '<section class="glass list-card stat-card jelly rv rv-cascade" style="animation-delay:'+(i*80)+'ms">'+
-      '<span class="icon-tile sm">'+icon(s[0])+'</span><div class="sc-v" style="margin-top:10px">'+s[1]+
-      '</div><div class="sc-l">'+s[2]+"</div></section>";}).join("")+"</div>"+
+      '<span class="icon-tile sm">'+icon(s[0])+'</span><div class="sc-v" style="margin-top:10px" data-count="'+s[1]+'" data-suffix="'+s[2]+'">0'+s[2]+
+      '</div><div class="sc-l">'+s[3]+"</div></section>";}).join("")+"</div>"+
    sectionTitle("80-Day Calendar","Teal tick = done. Orange ring = aaj ka din.")+
-   '<section class="glass rv rv-rise"><div class="cal">'+cal+"</div></section>"+
-   sectionTitle("Gap Map","Jis concept mein zyada errors, wahi sab se pehle drill.")+
+   '<section class="glass rv rv-rise"><div class="cal">'+cal+"</div>"+
+   '<p style="display:flex;gap:16px;flex-wrap:wrap;color:var(--dim);font-size:13.5px;margin:14px 0 0">'+
+   '<span><i class="legend-dot" style="background:var(--teal)"></i>Done</span>'+
+   '<span><i class="legend-dot" style="border:2px solid var(--orange)"></i>Aaj</span>'+
+   '<span><i class="legend-dot" style="background:rgba(255,255,255,.12)"></i>Baaki</span></p></section>'+
+   sectionTitle("A2 Gap Map","Jis concept mein zyada errors, wahi sab se pehle drill.")+
    '<section class="glass rv rv-rise">'+
    (gaps.length?gaps.map(function(g){
      return '<div class="gap-row"><strong style="min-width:min(220px,45%)">'+esc(g)+
@@ -1041,16 +1154,39 @@ function dashboardView(){
      '</strong> <small class="dim">Day '+(e.day||"—")+"</small><br>"+esc(e.prompt||"")+
      '<br><span style="color:var(--orange)">Tumhara: '+esc(e.wrong_answer||"")+
      '</span> → <span class="de">'+esc(e.correct_answer||"")+"</span>"+
-     (e.explanation?"<br><small class='dim'>"+esc(e.explanation)+"</small>":"")+"</div>";}).join("")
+     (e.explanation?"<br><small class='dim'>"+esc(e.explanation)+"</small>":"")+
+     '<p style="display:flex;gap:10px;align-items:center;margin:8px 0 0"><strong>Sahi form suno:</strong>'+speakBtn(e.correct_answer||"")+
+     (e.id?'<button class="btn btn-ghost" data-resolve="'+e.id+'" style="min-height:44px">Resolved mark karo</button>':"")+"</p></div>";}).join("")
     :'<p style="color:var(--dim)">Abhi koi error nahi — arena khelo, ghaltiyan yahan jama hongi taake drill ho sake.</p>')+
-   "</section></div>";
+   '</section><section class="glass rv rv-rise" style="margin-top:20px;border-color:rgba(255,122,24,.55)">'+
+   '<h3>Progress reset</h3><p style="color:var(--dim)">Saari progress, errors aur vocab marks delete ho jayenge. Ye wapas nahi ayega.</p>'+
+   '<button class="btn btn-cta" id="resetBtn">Reset karo</button><span id="resetConfirm"></span></section></div>';
+  bindGo(app);
+  app.querySelectorAll("[data-resolve]").forEach(function(b){b.onclick=async function(){
+    b.disabled=true;
+    if(sb&&S.user)await dbRetry(function(){return sb.from("error_list").update({resolved:true}).eq("id",b.dataset.resolve).eq("user_id",S.user.id);});
+    S.errors=S.errors.filter(function(e){return String(e.id)!==b.dataset.resolve;});
+    toast("Error resolved — shabash!");dashboardView();};});
+  var rb=document.getElementById("resetBtn");
+  if(rb)rb.onclick=function(){
+    document.getElementById("resetConfirm").innerHTML=
+     ' <button class="btn btn-ghost" id="resetYes">Pakka, sab delete karo</button>';
+    document.getElementById("resetYes").onclick=async function(){
+      this.disabled=true;this.textContent="Delete ho raha hai…";
+      if(sb&&S.user){var uid=S.user.id;
+        for(var t of ["day_progress","attempts","error_list","vocab_marks","activity_days","resume_state"])
+          await dbRetry(function(){return sb.from(t).delete().eq("user_id",uid);});}
+      S.progress={};S.attempts=[];S.errors=[];S.vocab={};S.activity={};
+      toast("Progress reset ho gayi — nayi shuruaat.");dashboardView();};};
   afterRender();
 }
 
 /* ---------- assistant / Any Doubt ---------- */
 var askThread=[];
 function askBoxHTML(idPrefix){
-  return '<div class="ask-thread" id="'+idPrefix+'Thread">'+
+  return '<p style="margin:0 0 12px"><span class="chip" data-active="true">'+icon("assistant")+
+   (S.day&&S.view==="lecture"?"Day "+S.day+" — "+esc(C.ROADMAP[S.day-1]):"General Goethe B1")+"</span></p>"+
+   '<div class="ask-thread" id="'+idPrefix+'Thread">'+
    (askThread.length?askThread.map(function(m){
      return '<div class="bubble '+m.role+'">'+esc(m.text)+"</div>";}).join("")
     :'<div class="bubble assistant">Assalam-o-Alaikum! Main tumhara B1 tutor hoon. Koi bhi confusion — grammar, vocab, exam format — yahan poochho.</div>')+
@@ -1080,7 +1216,7 @@ function bindAskBox(idPrefix){
     var q=text.value.trim();if(!q){toast("Pehle sawal likho.");return;}
     askThread.push({role:"user",text:q});
     askThread.push({role:"assistant",
-      text:"Live Gemini assistant standalone app mein server-side function se jurega taake API key mehfooz rahe — wo wiring pending hai. Tab tak Ask Muse button dabao: sawal + lesson context copy ho jayega, MFFH chat mein paste kar do, jawab wahi milega."});
+      text:"Is sawal ka jawab MFFH chat mein milega — Ask Muse button dabao, sawal + lesson context copy ho jayega, wahan paste kar do. Yahan direct jawab wali wiring abhi baaki hai."});
     if(S.view==="assistant")assistantView();else toggleDoubt(true,true);
   };
   document.getElementById(idPrefix+"Copy").onclick=async function(){
@@ -1093,9 +1229,19 @@ function bindAskBox(idPrefix){
   };
 }
 function assistantView(){
+  var cues=[["weil → verb end par","Ich lerne Deutsch, weil ich in Deutschland arbeiten möchte."],
+    ["denn → verb position 2","Ich lerne Deutsch, denn ich möchte in Deutschland arbeiten."],
+    ["WO → Dativ · WOHIN → Akkusativ","Ich bin in der Schule. Ich gehe in die Schule."],
+    ["mit / nach / von / zu → Dativ","Ich fahre mit dem Bus nach Berlin."]];
   app.innerHTML='<div class="view-enter"><div class="eyebrow">AI Tutor</div><h1>Assistant</h1>'+
-   '<section class="glass glass-strong rv rv-rise">'+askBoxHTML("ask")+"</section></div>";
-  bindAskBox("ask");afterRender();
+   '<div class="ask-grid"><section class="glass glass-strong rv rv-rise">'+askBoxHTML("ask")+"</section>"+
+   '<div><section class="glass rv rv-right"><span class="icon-tile">'+icon("zap")+"</span>"+
+   '<h3>Retrieval cues</h3>'+cues.map(function(c){
+     return '<p style="margin:12px 0"><strong style="color:var(--teal)">'+esc(c[0])+'</strong><br>'+
+      '<span class="de">'+esc(c[1])+"</span> "+speakBtn(c[1])+"</p>";}).join("")+"</section>"+
+   '<section class="glass rv rv-right" style="margin-top:12px;animation-delay:80ms"><span class="icon-tile">'+icon("shield")+"</span>"+
+   '<h3>Kaise poochhoon?</h3><p style="color:var(--dim)">Ek waqt mein ek confusion. Apna sentence likh do — correction + wajah + ek retest milega. Lecture se Any Doubt dabao to lesson context khud jud jata hai.</p></section></div></div></div>';
+  bindAskBox("ask");bindGo(app);afterRender();
 }
 function toggleDoubt(open,keep){
   var panel=document.getElementById("doubtPanel");
@@ -1136,10 +1282,12 @@ function renderChrome(){
       doubt=document.getElementById("anyDoubt"),panel=document.getElementById("sidepanel"),
       ham=document.getElementById("hamburger");
   ham.innerHTML=icon("menu");
+  document.body.classList.toggle("logged-out",!S.user);
   if(!S.user){dock.innerHTML="";bottom.innerHTML="";doubt.hidden=true;
+    dock.hidden=true;bottom.hidden=true;panel.hidden=true;
     panel.innerHTML="";setPanel(false);ham.hidden=true;
     document.getElementById("doubtPanel").hidden=true;return;}
-  ham.hidden=false;
+  ham.hidden=false;dock.hidden=false;bottom.hidden=false;panel.hidden=false;
   panel.innerHTML='<div class="panel-head"><span class="panel-tile">'+icon("exam")+"</span>"+
     '<span><span class="panel-title">Mission <em>Far from Home</em></span><br>'+
     '<span class="panel-sub">Goethe B1 · 80 Tage</span></span></div>'+
@@ -1157,8 +1305,9 @@ function renderChrome(){
   document.getElementById("panelLogout").onclick=function(){
     panelPinned=false;setPanel(false);logout();};
   function btns(items){return items.map(function(it){
+    var act=S.view===it[0]||(S.view==="lecture"&&(S.day===1?it[0]==="resume":it[0]==="lectures"));
     return '<button type="button" class="navbtn" data-nav="'+it[0]+'" data-active="'+
-      (S.view===it[0])+'">'+icon(it[0])+"<span>"+it[1]+"</span></button>";}).join("");}
+      act+'">'+icon(it[0])+"<span>"+it[1]+"</span></button>";}).join("");}
   dock.innerHTML=btns(DOCK);bottom.innerHTML=btns(BOTTOM);
   [dock,bottom].forEach(function(nav){nav.querySelectorAll("[data-nav]").forEach(function(b){
     b.onclick=function(){go(b.dataset.nav);};});});
@@ -1205,6 +1354,7 @@ function bindGo(root){
     b.onclick=function(ev){ev.stopPropagation();speak(b.dataset.speakSlow,true);};});
 }
 function go(view,day,push){
+  if(view==="diagnostic"){go("lecture",1,push);return;}
   if(view==="resume"){var r=S.resume||{};
     if(r.view==="lecture"&&r.day){go("lecture",r.day,push);return;}
     go(r.view&&r.view!=="resume"?r.view:"home",null,push);return;}
@@ -1238,7 +1388,7 @@ function render(){
 /* ---------- boot: session persistence ---------- */
 async function boot(){
   render();
-  if(!sb){toast("Supabase CDN load nahi hua — internet check karo.");return;}
+  if(!sb){toast("Connection issue hai — internet check karke refresh karo.");return;}
   var r=await sb.auth.getSession();
   S.user=r.data.session?r.data.session.user:null;
   if(S.user){await loadUserData();
