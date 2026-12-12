@@ -4,29 +4,54 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
-<meta name="theme-color" content="#0b0e13" />
+<meta name="theme-color" content="#06080d" />
 <title>B1 Mastermind — Mission Far from Home</title>
 <meta name="description" content="80-day Goethe B1 German learning app. Login, per-user progress, streak, vocab and exam prep." />
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;0,800;1,500;1,600&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;0,800;1,500;1,600;1,700&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="assets/styles.css" />
 <link rel="preload" as="image" href="assets/intro.jpg" />
+<link rel="preload" as="image" href="assets/mission.jpg" />
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="liquid-strong" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.010 0.015" numOctaves="2" seed="11" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="26"/>
+    </filter>
+    <filter id="liquid-live" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.010 0.015" numOctaves="2" seed="7" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="48"/>
+    </filter>
+  </defs>
+</svg>
 <canvas id="dots" aria-hidden="true"></canvas>
 <div id="glow" aria-hidden="true"></div>
-<div id="cursor" aria-hidden="true"><i></i><i></i><i></i></div>
+<div id="cursor" aria-hidden="true">
+  <span class="ring"></span>
+  <svg class="flag" viewBox="0 0 17 22" aria-hidden="true">
+    <defs><clipPath id="flagClip"><path d="M1 1 L16 7 L7 10.5 L9.5 21 L1 1 Z"/></clipPath></defs>
+    <g clip-path="url(#flagClip)">
+      <rect x="0" y="0" width="17" height="7.4" fill="#111111"/>
+      <rect x="0" y="7.4" width="17" height="7.3" fill="#dd0000"/>
+      <rect x="0" y="14.7" width="17" height="7.3" fill="#ffcc00"/>
+    </g>
+    <path d="M1 1 L16 7 L7 10.5 L9.5 21 L1 1 Z" fill="none" stroke="#ffffff" stroke-width="1.1" stroke-linejoin="round"/>
+  </svg>
+</div>
 <div id="intro" aria-hidden="true"></div>
-<button id="hamburger" type="button" aria-label="Menu" hidden><span></span><span></span><span></span></button>
+<button id="hamburger" type="button" aria-label="Menu" hidden></button>
 <aside id="sidepanel" aria-label="Side menu"></aside>
-<header id="topbar"></header>
 <main id="app" tabindex="-1"></main>
 <nav id="dock" aria-label="Primary"></nav>
 <nav id="bottomnav" aria-label="Primary mobile"></nav>
-<button id="anyDoubt" type="button" hidden>Any Doubt</button>
+<button id="anyDoubt" type="button" hidden></button>
+<section id="doubtPanel" aria-label="Any Doubt" hidden></section>
+<div id="sheetRoot"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="assets/content.js"></script>
