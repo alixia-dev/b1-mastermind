@@ -11,7 +11,7 @@ serif headings, clear glass blur + bevel, PC dock, mobile bottom nav).
   safe in frontend. **Never** put the service_role key or DB password in code.
 - GitHub owner: `alixia-dev`. Content: 80 roadmap titles from locked Roadmap
   V4; Day 2 theory/vocab recovered from the offline copy, Day 3 authored to
-  the same standard (20 vocab, 16-question arena each); other lectures show
+  the same standard (10 vocab, 16-question arena each); other lectures show
   standalone parent-topic intros until authored.
 
 ## Deploy checklist (for Muse to execute)
@@ -52,7 +52,7 @@ Auth against the real Supabase project works locally once
 
 - Gemini assistant: currently Ask-Muse copy placeholder. Wire via a Supabase
   Edge Function holding the Gemini key server-side; never ship the key.
-- Author remaining lectures (deep theory + 20 vocab + 16 arena per day) into
+- Author remaining lectures (deep theory + 10 vocab + 16 arena per day) into
   `assets/content.js` `AUTHORED` map.
 - Hören player + Schreiben checker from the Muse-hosted version are not yet
   ported; Exam view currently shows official format + phrase banks.
