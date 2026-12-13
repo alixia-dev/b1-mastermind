@@ -289,10 +289,11 @@ async function saveResume(view,day){
   await dbRetry(function(){return sb.from("resume_state").upsert({user_id:S.user.id,view:view,day:day||null,
     scroll_y:Math.round(scrollY),updated_at:new Date().toISOString()});});
 }
-async function recordAttempt(day,ex,correct,given){
-  S.attempts.unshift({day:day,exercise_id:ex.id,concept:ex.concept,correct:correct,answer:given});
+async function recordAttempt(day,ex,correct,given,marks){
+  var exId=ex.id+"#"+(marks==null?(correct?1:0):marks);
+  S.attempts.unshift({day:day,exercise_id:exId,concept:ex.concept,correct:correct,answer:given});
   if(!sb||!S.user)return;
-  await dbRetry(function(){return sb.from("attempts").insert({user_id:S.user.id,day:day,exercise_id:ex.id,
+  await dbRetry(function(){return sb.from("attempts").insert({user_id:S.user.id,day:day,exercise_id:exId,
     concept:ex.concept,correct:correct,answer:String(given).slice(0,300)});});
   if(!correct){
     var er={user_id:S.user.id,day:day,concept:ex.concept,prompt:ex.prompt,
@@ -301,12 +302,64 @@ async function recordAttempt(day,ex,correct,given){
     await dbRetry(function(){return sb.from("error_list").insert(er);});
   }
 }
-async function completeDay(day,score,total){
-  S.progress[day]={day:day,status:"completed",arena_score:score,arena_total:total};
-  if(!sb||!S.user)return;
-  await dbRetry(function(){return sb.from("day_progress").upsert({user_id:S.user.id,day:day,status:"completed",
-    arena_score:score,arena_total:total,completed_at:new Date().toISOString(),
-    updated_at:new Date().toISOString()});});
+function fmtMarks(m){m=+m||0;return (Math.round(m*10)/10).toString().replace(/\.0$/,"");}
+function resultKey(day){return "b1-result-"+(S.user?S.user.id:"anon")+"-"+day;}
+function dedupedAttempts(){
+  var seen={},out=[];
+  for(var i=S.attempts.length-1;i>=0;i--){var a=S.attempts[i];
+    if(!a.day||a.day===1)continue;
+    var base=String(a.exercise_id||"").split("#")[0],k=a.day+"|"+base;
+    if(seen[k])continue;seen[k]=true;out.push(a);}
+  return out;
+}
+function attemptMarks(a){
+  var parts=String(a.exercise_id||"").split("#");
+  if(parts.length>1&&!isNaN(+parts[1]))return +parts[1];
+  return a.correct?1:0;
+}
+function resultOf(day){
+  var p=S.progress[day];
+  if(p&&p.arena_detail&&p.arena_detail.total)return p.arena_detail;
+  try{var local=JSON.parse(localStorage.getItem(resultKey(day))||"null");
+    if(local&&local.total)return local;}catch(e){}
+  var mine=dedupedAttempts().filter(function(a){return a.day===day;});
+  var total=(C.AUTHORED[day]?C.AUTHORED[day].arena.length:(p&&p.arena_total)||0);
+  if(mine.length&&total&&(mine.length>=total||(p&&p.status==="completed"))){
+    var kinds={};if(C.AUTHORED[day])C.AUTHORED[day].arena.forEach(function(q){kinds[q.id]=q.kind;});
+    var d={marks:0,total:total,solved:0,firstTry:0,secondTry:0,unsolved:0,perType:{}};
+    mine.forEach(function(a){var m=attemptMarks(a);d.marks+=m;
+      if(m===1){d.solved++;d.firstTry++;}else if(m===0.5){d.solved++;d.secondTry++;}
+      else d.unsolved++;
+      var kind=kinds[String(a.exercise_id||"").split("#")[0]]||"mcq";
+      d.perType[kind]=d.perType[kind]||{marks:0,total:0};
+      d.perType[kind].marks+=m;d.perType[kind].total++;});
+    return d;
+  }
+  if(p&&p.status==="completed"&&p.arena_total)
+    return {marks:p.arena_score||0,total:p.arena_total,solved:p.arena_score||0,
+      firstTry:p.arena_score||0,secondTry:0,unsolved:Math.max(0,p.arena_total-(p.arena_score||0)),perType:{}};
+  return null;
+}
+async function completeDay(day,marks,total,detail){
+  var existing=S.progress[day];
+  if(existing&&existing.status==="completed")return resultOf(day);
+  detail=detail||{marks:marks,total:total,solved:marks,firstTry:marks,secondTry:0,
+    unsolved:Math.max(0,total-marks),perType:{}};
+  S.progress[day]={day:day,status:"completed",arena_score:marks,arena_total:total,arena_detail:detail};
+  try{localStorage.setItem(resultKey(day),JSON.stringify(detail));}catch(e){}
+  if(!sb||!S.user)return detail;
+  var row={user_id:S.user.id,day:day,status:"completed",arena_score:marks,arena_total:total,
+    arena_detail:detail,completed_at:new Date().toISOString(),updated_at:new Date().toISOString()};
+  var r=await sb.from("day_progress").upsert(row);
+  if(r&&r.error){
+    /* older live schema without arena_detail / numeric score: basic row,
+       exact marks still derivable from attempts exercise_id suffix */
+    var basic={user_id:S.user.id,day:day,status:"completed",
+      arena_score:Math.round(marks),arena_total:total,
+      completed_at:row.completed_at,updated_at:row.updated_at};
+    await dbRetry(function(){return sb.from("day_progress").upsert(basic);});
+  }
+  return detail;
 }
 async function markVocab(day,word,known){
   var key=day+"|"+word,cur=S.vocab[key]||{box:1};
@@ -325,8 +378,24 @@ function streak(){var n=0,d=new Date();
   while(true){var k=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
     if(S.activity[k]){n++;d.setDate(d.getDate()-1);}else break;}
   return n;}
-function accuracy(){return S.attempts.length?
-  Math.round(S.attempts.filter(function(a){return a.correct;}).length/S.attempts.length*100):0;}
+function arenaAttempts(){return dedupedAttempts();}
+function accuracy(){var a=arenaAttempts();return a.length?
+  Math.round(a.filter(function(x){return x.correct;}).length/a.length*100):0;}
+function vocabKnownCount(){
+  var n=0;
+  Object.keys(C.AUTHORED).forEach(function(day){
+    if(!S.progress[day]||S.progress[day].status!=="completed")return;
+    C.AUTHORED[day].vocab.forEach(function(w){
+      var m=S.vocab[day+"|"+w[0]];if(m&&m.known)n++;});});
+  return n;
+}
+function vocabTotalCount(){
+  var n=0;
+  Object.keys(C.AUTHORED).forEach(function(day){
+    if(S.progress[day]&&S.progress[day].status==="completed")
+      n+=C.AUTHORED[day].vocab.length;});
+  return n;
+}
 function displayName(){return (S.profile&&S.profile.display_name)||
   (S.user&&S.user.user_metadata&&S.user.user_metadata.display_name)||
   (S.user?S.user.email.split("@")[0]:"Student");}
@@ -495,10 +564,10 @@ function homeView(){
      icon("resume")+"Continue Day "+resumeDay+"</button>"+
    '<button class="btn btn-ghost" data-go="roadmap">The 80-day journey '+icon("arrow")+"</button></div>"+
    '<div class="stat-pills">'+
-   '<span class="stat-pill">'+icon("target")+"<b>"+S.attempts.length+"</b> attempts</span>"+
+   '<span class="stat-pill">'+icon("target")+"<b>"+arenaAttempts().length+"</b> exercise attempts</span>"+
    '<span class="stat-pill">'+icon("check")+"<b>"+accuracy()+"%</b> accuracy</span>"+
-   '<span class="stat-pill">'+icon("vocab")+"<b>"+Object.keys(S.vocab).filter(function(k){return S.vocab[k].known;}).length+"</b> words known</span>"+
-   '<span class="stat-pill">'+icon("flame")+"<b>Day 2+3</b> live</span></div>"+
+   '<span class="stat-pill">'+icon("vocab")+"<b>"+vocabKnownCount()+"/"+vocabTotalCount()+"</b> vocab known</span>"+
+   '<span class="stat-pill">'+icon("flame")+"<b>"+streak()+"</b> din streak</span></div>"+
    "</div>"+missionCard()+"</section>"+
    (S.dbError?'<div class="notice warn">Progress sync mein chhoti si rukawat hai — pareshan na ho, tumhara kaam safe hai. '+
      '<button class="btn btn-ghost" id="syncRetry" style="min-height:44px">Dobara try karo</button></div>':"")+
@@ -559,8 +628,8 @@ function homeView(){
    '<section class="glass list-card feature-card jelly rv rv-rise" style="animation-delay:80ms"><span class="icon-tile">'+icon("list")+
      "</span><h3>"+S.errors.length+' open errors</h3><p>Har ghalti drill ke liye save hai — Dashboard se dekho.</p></section>'+
    '<section class="glass list-card feature-card jelly rv rv-rise" style="animation-delay:160ms"><span class="icon-tile">'+icon("vocab")+
-     "</span><h3>"+Object.keys(S.vocab).filter(function(k){return S.vocab[k].known;}).length+
-     ' words known</h3><p>Spaced repetition schedule khud banta hai.</p></section></div>'+
+     "</span><h3>"+vocabKnownCount()+"/"+vocabTotalCount()+
+     ' vocab known</h3><p>Spaced repetition schedule khud banta hai.</p></section></div>'+
    '<footer class="glass home-footer rv rv-fade"><h2 style="margin:0">Mission <em>Far from Home</em></h2>'+
    '<div class="hf-t">Jeden Tag ein Schritt.</div>'+
    "<p>Gujranwala → Deutschland · Goethe-Zertifikat B1 · 80 Tage</p>"+
@@ -585,7 +654,7 @@ function lecCard(day,i){
    '<span class="lc-eyebrow">Day '+day+" · Lecture</span>"+
    '<span class="lc-t">'+esc(C.ROADMAP[day-1])+"</span>"+
    '<span class="lc-status'+(isDone?" done":"")+'">'+
-   (isDone?icon("check")+"Completed"+(p.arena_total?" · arena "+p.arena_score+"/"+p.arena_total:"")
+   (isDone?icon("check")+"Completed"+(resultOf(day)?" · "+fmtMarks(resultOf(day).marks)+"/"+resultOf(day).total+" marks":"")
      :(day===1?"Start diagnostic":C.AUTHORED[day]?"Open full lecture":"Open lecture page"))+"</span></button>";
 }
 function lecturesView(){
@@ -662,8 +731,8 @@ function openSheet(day){
    '<button type="button" class="speak" id="sheetClose" aria-label="Close">'+icon("x")+"</button></div>"+
    "<p><strong>"+esc(parent.name)+":</strong> "+esc(parent.intro)+"</p>"+
    '<p class="cue-box"><strong>Cue:</strong> '+esc(parent.cue)+"</p>"+
-   '<p style="color:var(--dim)">'+(isDone?"✓ Completed"+(p.arena_total?" · arena "+p.arena_score+"/"+p.arena_total:"")
-     :(C.AUTHORED[day]?"Full deep theory + 20 vocab + 16-question arena live hai."
+   '<p style="color:var(--dim)">'+(isDone?"✓ Completed"+(resultOf(day)?" · "+fmtMarks(resultOf(day).marks)+"/"+resultOf(day).total+" marks":"")
+     :(C.AUTHORED[day]?"Full deep theory + 10 vocab + 16-question arena live hai."
        :"Standalone introduction live hai; full deep theory is din par authored hogi."))+"</p>"+
    '<p style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">'+
    '<button class="btn btn-solid" id="sheetOpen">Open lecture '+icon("arrow")+"</button>"+
@@ -676,6 +745,42 @@ function openSheet(day){
   bindJelly(root);
 }
 
+
+/* ---------- marks card / completed state ---------- */
+var TYPE_LABELS={mcq:"MCQ",fill:"Fill-in",builder:"Sentence builder",double:"Conversion"};
+function marksCardHTML(day,r,heading){
+  if(!r)return "";
+  var pct=r.total?Math.round(r.marks/r.total*100):0;
+  var pass=pct>=60;
+  var typeTiles=Object.keys(TYPE_LABELS).filter(function(k){
+    return r.perType&&r.perType[k];}).map(function(k){
+    var t=r.perType[k];
+    return '<section class="glass list-card"><div class="eyebrow">'+TYPE_LABELS[k]+
+      '</div><h3>'+fmtMarks(t.marks)+" / "+t.total+" marks</h3></section>";}).join("");
+  return '<section class="glass glass-strong marks-card" style="text-align:center">'+
+   '<div class="result-trophy">'+icon("trophy")+"</div>"+
+   '<div class="eyebrow" style="margin-top:16px">'+esc(heading||"Exercise complete")+"</div>"+
+   "<h2>Marks: "+fmtMarks(r.marks)+" / "+r.total+" · "+pct+"%</h2>"+
+   '<p><span class="chip" data-active="'+pass+'">'+
+     (pass?"✓ Goethe 60% pass line cross":"Goethe 60% pass line se neeche — errors drill karo")+"</span></p>"+
+   '<div class="marks-grid">'+
+   [["Solved",r.solved+" / "+r.total],["First try (1 mark)",r.firstTry],
+    ["Second try (0.5 mark)",r.secondTry],["Not solved",r.unsolved]].map(function(x){
+     return '<section class="glass list-card"><div class="eyebrow">'+x[0]+
+       "</div><h3>"+x[1]+"</h3></section>";}).join("")+"</div>"+
+   (typeTiles?'<div class="marks-grid" style="margin-top:12px">'+typeTiles+"</div>":"")+
+   '<p style="color:var(--dim)">Marking: first try = 1 · hint ke baad second try = 0.5 · na solve ho = 0. '+
+   "Progress tumhare account mein save hai — ghalat jawab error list mein hain.</p></section>";
+}
+function doneCardHTML(day){
+  var r=resultOf(day);
+  return '<section class="glass gate glass-strong rv rv-scale" id="doneBox">'+
+   '<div class="eyebrow">Exercise</div><h3>You have already done this exercise</h3>'+
+   '<p style="color:var(--dim)">Ye exercise complete ho chuki hai, is liye dobara nahi khulegi — '+
+   "tumhara pehla result hi final hai. Theory aur vocabulary upar revise kar sakte ho.</p></section>"+
+   (r?'<section style="margin-top:20px">'+marksCardHTML(day,r,"Tumhara saved result")+"</section>":"");
+}
+
 /* ---------- lecture ---------- */
 var arena=null,gateState={};
 function lectureView(day){
@@ -685,7 +790,7 @@ function lectureView(day){
    dayDate(day)+" · "+esc(phaseOf(day).name)+"</div>"+
    "<h1>"+esc(C.ROADMAP[day-1])+"</h1>"+
    (p&&p.status==="completed"?'<p><span class="chip" data-active="true">'+icon("check")+
-     "Completed"+(p.arena_total?" · arena "+p.arena_score+"/"+p.arena_total:"")+"</span></p>":"")+
+     "Completed"+(resultOf(day)?" · "+fmtMarks(resultOf(day).marks)+"/"+resultOf(day).total+" marks":"")+"</span></p>":"")+
    sectionTitle("Deep Theory","Pehle parent topic, phir aaj ka slice — standalone, koi assumption nahi.")+
    (auth?'<p style="margin:-6px 0 16px"><button class="btn btn-ghost" id="theoryPdfTop">'+icon("download")+"Theory PDF</button></p>":"")+
    '<section class="glass theory-section rv rv-rise"><header class="theory-head">'+
@@ -694,6 +799,9 @@ function lectureView(day){
    '<div class="theory-body"><p>'+esc(parent.intro)+'</p><p class="cue-box"><strong>Cue:</strong> '+
    esc(parent.cue)+"</p></div></section>";
   if(day===1){
+    if(p&&p.status==="completed"){
+      app.innerHTML=html+doneCardHTML(1)+"</div>";bindGo(app);afterRender();return;
+    }
     html+='<section class="glass gate glass-strong rv rv-rise"><h3>Diagnostic — timed A2 check</h3>'+
      '<p style="color:var(--dim)">Har pillar se sawal. Jawab do, gap list khud banegi — errors tumhari error list mein save honge.</p>'+
      '<div id="diagBox"></div></section>';
@@ -705,7 +813,7 @@ function lectureView(day){
      auth.theory.replace(/theory-num">(\d+)</g,function(m,n){return 'theory-num">'+(+n+1)+"<";})+
      '<section class="glass theory-section rv rv-rise"><header class="theory-head">'+
      '<span class="theory-num">★</span><span>'+
-     '<span class="theory-layer">Exactly 20 words</span><h3>Vocabulary — Day '+day+"</h3></span></header>"+
+     '<span class="theory-layer">Exactly 10 words</span><h3>Vocabulary — Day '+day+"</h3></span></header>"+
      '<div class="vocab-grid" style="margin-top:14px">'+
      auth.vocab.map(function(w,i){return '<div class="vocab-item"><span class="vn">'+(i+1)+
        '</span><span style="flex:1"><span class="w de">'+esc(w[0])+'</span><br><small class="de">'+esc(w[2]||"")+"</small></span>"+speakBtn(w[0])+
@@ -713,17 +821,18 @@ function lectureView(day){
      '</div><p style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">'+
      '<button class="btn btn-ghost" data-go="vocab">Flashcards mein revise karo</button>'+
      '<button class="btn btn-ghost" id="theoryPdf">'+icon("download")+"Theory PDF download</button></p></section>"+
-     '<section class="glass gate glass-strong rv rv-scale" id="gateBox"></section>'+
-     '<section id="arenaBox" style="margin-top:20px"></section>';
+     ((p&&p.status==="completed")?doneCardHTML(day)
+       :'<section class="glass gate glass-strong rv rv-scale" id="gateBox"></section>'+
+        '<section id="arenaBox" style="margin-top:20px"></section>');
   }else{
     html+='<section class="glass rv rv-rise"><h3>Full deep theory is din par khulegi</h3>'+
-     '<p style="color:var(--dim)">Upar wali standalone introduction abhi ke liye hai. Is lecture ki mukammal deep theory, exactly 20 vocabulary words aur 16-question arena us ke din par authored hogi — fabricated content nahi dala gaya.</p>'+
+     '<p style="color:var(--dim)">Upar wali standalone introduction abhi ke liye hai. Is lecture ki mukammal deep theory, exactly 10 vocabulary words aur 16-question arena us ke din par authored hogi — fabricated content nahi dala gaya.</p>'+
      '<p><button class="btn btn-solid" data-go="lecture" data-day="'+currentDay()+'">Current day par wapas</button></p></section>';
   }
   app.innerHTML=html+"</div>";bindGo(app);
   ["theoryPdf","theoryPdfTop"].forEach(function(id){var pdf=document.getElementById(id);
     if(pdf)pdf.onclick=function(){printTheory(day);};});
-  if(auth)renderGate(day);
+  if(auth&&!(p&&p.status==="completed"))renderGate(day);
   afterRender();
 }
 function printTheory(day){
@@ -736,7 +845,7 @@ function printTheory(day){
    ".speak,.speak-pair{display:none}.eyebrow{letter-spacing:.15em;font-size:11px;text-transform:uppercase;color:#c2570a}</style></head><body>"+
    "<p class='eyebrow'>B1 Mastermind · Day "+day+"</p><h1>"+esc(C.ROADMAP[day-1])+"</h1>"+
    "<h2>"+esc(parent.name)+" hai kya?</h2><p>"+esc(parent.intro)+"</p><p><strong>Cue:</strong> "+esc(parent.cue)+"</p>"+
-   auth.theory+"<h2>Vocabulary — exactly 20</h2>"+
+   auth.theory+"<h2>Vocabulary — exactly 10</h2>"+
    auth.vocab.map(function(v,i){return "<div class='vocab-item'><span>"+(i+1)+".</span><span class='de'>"+esc(v[0])+"</span><span class='m'>"+esc(v[1])+"</span></div>";}).join("")+
    "</body></html>");
   w.document.close();w.focus();setTimeout(function(){w.print();},350);
@@ -758,7 +867,11 @@ function renderGate(day){
 }
 function normAns(s){return String(s).trim().toLowerCase().replace(/\s+/g," ").replace(/[.!?]+$/,"");}
 function startArena(day){
-  arena={day:day,idx:0,score:0,answered:false,picked:[],timer:null};
+  var perType={};
+  C.AUTHORED[day].arena.forEach(function(q){
+    perType[q.kind]=perType[q.kind]||{marks:0,total:0};perType[q.kind].total++;});
+  arena={day:day,idx:0,marks:0,solved:0,firstTry:0,secondTry:0,unsolved:0,
+    perType:perType,tries:0,answered:false,picked:[],timer:null};
   drawQuestion();
 }
 function typeTiles(day){
@@ -778,23 +891,18 @@ function drawQuestion(){
   if(arena.timer){clearTimeout(arena.timer);arena.timer=null;}
   var qs=C.AUTHORED[arena.day].arena;
   if(arena.idx>=qs.length){
-    completeDay(arena.day,arena.score,qs.length);markActivity();
-    var byKind={};qs.forEach(function(qq){byKind[qq.kind]=(byKind[qq.kind]||0)+1;});
-    box.innerHTML='<section class="glass glass-strong" style="text-align:center">'+
-     '<div class="result-trophy">'+icon("trophy")+"</div>"+
-     '<div class="eyebrow" style="margin-top:16px">Arena complete</div>'+
-     "<h2>Score: "+arena.score+" / "+qs.length+"</h2>"+
-     '<p style="color:var(--dim)">Progress tumhare account mein save ho gayi. Ghalat jawab error list mein hain — Dashboard se dekho.</p>'+
-     '<div class="grid cols4" style="margin:18px 0;text-align:left">'+
-     [["mcq","MCQ"],["fill","Fill-in"],["builder","Builder"],["double","Conversion"]].map(function(k){
-       return '<section class="glass list-card"><div class="eyebrow">'+k[1]+'</div><h3>'+(byKind[k[0]]||0)+' questions</h3></section>';}).join("")+"</div>"+
-     '<p style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">'+
+    var detail={marks:arena.marks,total:qs.length,solved:arena.solved,
+      firstTry:arena.firstTry,secondTry:arena.secondTry,unsolved:arena.unsolved,
+      perType:arena.perType};
+    completeDay(arena.day,arena.marks,qs.length,detail);markActivity();
+    box.innerHTML=marksCardHTML(arena.day,detail,"Arena complete — tumhare marks")+
+     '<p style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:18px">'+
      '<button class="btn btn-solid" data-go="lecture" data-day="'+Math.min(80,arena.day+1)+'">Next day '+icon("arrow")+"</button>"+
      '<button class="btn btn-ghost" data-go="vocab">Vocab revise</button>'+
-     '<button class="btn btn-ghost" data-go="dashboard">Error list</button></p></section>';
+     '<button class="btn btn-ghost" data-go="dashboard">Error list</button></p>';
     bindGo(box);bindJelly(box);return;
   }
-  var q=qs[arena.idx];arena.answered=false;arena.picked=[];
+  var q=qs[arena.idx];arena.answered=false;arena.tries=0;arena.picked=[];
   var body="";
   if(q.kind==="mcq")body='<div class="opt-grid">'+q.options.map(function(o){
     return '<button type="button" class="opt" data-opt="'+esc(o)+'">'+esc(o)+"</button>";}).join("")+"</div>";
@@ -803,45 +911,70 @@ function drawQuestion(){
       return '<button type="button" class="chip" data-word="'+esc(w)+'">'+esc(w)+"</button>";}).join("")+"</div>"+
     '<p style="display:flex;gap:10px;margin-top:16px"><button class="btn btn-solid" id="checkBtn">Check</button>'+
     '<button class="btn btn-ghost" id="resetBtn">'+icon("rotate")+"Reset</button></p>";
-  else body='<input id="fillIn" type="text" autocomplete="off" placeholder="'+
-    (q.kind==="double"?"form1 + form2":"Apna jawab likho")+'" aria-label="Your answer" style="margin-top:14px" />'+
+  else body='<textarea id="fillIn" class="ans-box" rows="4" autocomplete="off" '+
+    'placeholder="Write your ans here" aria-label="Your answer"></textarea>'+
     '<p style="margin-top:14px"><button class="btn btn-solid" id="checkBtn">Check</button></p>';
   box.innerHTML=(arena.idx===0?typeTiles(arena.day):"")+
    '<section class="glass"><div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center">'+
    '<h3 style="margin:0;flex:1">Exercise Arena</h3>'+
-   '<span class="chip" data-active="true">Solved '+arena.idx+"/"+qs.length+"</span>"+
-   '<span class="chip">Score '+arena.score+"</span></div>"+
-   '<div class="eyebrow" style="margin-top:12px">Question '+(arena.idx+1)+" · "+esc(q.concept)+"</div>"+
+   '<span class="chip" data-active="true">Question '+(arena.idx+1)+"/"+qs.length+"</span>"+
+   '<span class="chip" id="marksChip">Marks '+fmtMarks(arena.marks)+" / "+qs.length+"</span></div>"+
+   '<div class="eyebrow" style="margin-top:12px">'+esc(TYPE_LABELS[q.kind]||q.kind)+" · "+esc(q.concept)+"</div>"+
    '<div class="progress" style="margin-top:12px"><i style="width:'+Math.round(arena.idx/qs.length*100)+'%"></i></div>'+
    '<p style="font-size:20px;font-weight:600;margin-top:18px">'+esc(q.prompt)+"</p>"+body+
-   '<p><small class="dim">Hint: '+esc(q.hint)+'</small></p><div id="fb"></div></section>';
+   '<p id="hintLine" hidden><small class="dim">Hint: '+esc(q.hint)+'</small></p><div id="fb"></div></section>';
   box.querySelectorAll("[data-opt]").forEach(function(b){b.onclick=function(){answerArena(b.dataset.opt,b);};});
   box.querySelectorAll("[data-word]").forEach(function(b){b.onclick=function(){
     if(arena.answered)return;arena.picked.push(b.dataset.word);b.disabled=true;b.style.opacity=.35;
     document.getElementById("built").textContent=arena.picked.join(" ");};});
   var rb=document.getElementById("resetBtn");
-  if(rb)rb.onclick=function(){drawQuestion();};
+  if(rb)rb.onclick=function(){
+    arena.picked=[];document.getElementById("built").textContent="";
+    box.querySelectorAll("[data-word]").forEach(function(b){b.disabled=false;b.style.opacity="";});};
   var cb=document.getElementById("checkBtn");
   if(cb)cb.onclick=function(){
     var given=q.kind==="builder"?arena.picked.join(" "):document.getElementById("fillIn").value;
     if(!String(given).trim()){toast("Pehle jawab likho / banao.");return;}
     answerArena(given,null);};
   var fi=document.getElementById("fillIn");
-  if(fi){fi.focus();fi.addEventListener("keydown",function(e){if(e.key==="Enter")cb.click();});}
+  if(fi){fi.focus();fi.addEventListener("keydown",function(e){
+    if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();cb.click();}});}
 }
 function answerArena(given,btn){
-  if(!arena||arena.answered)return;arena.answered=true;
+  if(!arena||arena.answered)return;
   var q=C.AUTHORED[arena.day].arena[arena.idx];
   var correct=normAns(given)===normAns(q.answer);
-  if(correct)arena.score++;
-  recordAttempt(arena.day,q,correct,given);
+  arena.tries++;
+  var fb=document.getElementById("fb");
+  if(!correct&&arena.tries===1){
+    /* first wrong: hint + second try worth 0.5, answer not revealed */
+    var hint=document.getElementById("hintLine");if(hint)hint.hidden=false;
+    if(btn){btn.classList.add("wrong");btn.disabled=true;}
+    fb.innerHTML='<div class="feedback bad"><strong>✗ Ghalat — ek aur try!</strong>'+
+     "<p>Hint: "+esc(q.hint)+"</p>"+
+     "<p>Ab sahi hua to <strong>0.5 marks</strong> milenge.</p></div>";
+    var fi=document.getElementById("fillIn");
+    if(fi){fi.focus();fi.select();}
+    return;
+  }
+  arena.answered=true;
+  var marks=correct?(arena.tries===1?1:0.5):0;
+  arena.marks+=marks;
+  if(correct){arena.solved++;if(arena.tries===1)arena.firstTry++;else arena.secondTry++;}
+  else arena.unsolved++;
+  arena.perType[q.kind].marks+=marks;
+  recordAttempt(arena.day,q,correct,given,marks);
+  var chip=document.getElementById("marksChip");
+  if(chip)chip.textContent="Marks "+fmtMarks(arena.marks)+" / "+C.AUTHORED[arena.day].arena.length;
   var box=document.getElementById("arenaBox");
   box.querySelectorAll(".opt,.chip").forEach(function(b){b.disabled=true;});
+  var fi2=document.getElementById("fillIn");if(fi2)fi2.disabled=true;
   if(btn)btn.classList.add(correct?"right":"wrong");
   var last=arena.idx+1>=C.AUTHORED[arena.day].arena.length;
   var secs=correct?1.6:2.8;
-  document.getElementById("fb").innerHTML='<div class="feedback '+(correct?"ok":"bad")+'"><strong>'+
-    (correct?"✓ Sahi!":"✗ Ghalat — sahi jawab: "+esc(q.answer))+"</strong><p>"+esc(q.explanation)+"</p>"+
+  fb.innerHTML='<div class="feedback '+(correct?"ok":"bad")+'"><strong>'+
+    (correct?("✓ Sahi! +"+fmtMarks(marks)+" mark"+(marks===1?"":"s"))
+      :"✗ Ghalat — sahi jawab: "+esc(q.answer))+"</strong><p>"+esc(q.explanation)+"</p>"+
     '<p style="display:flex;gap:10px;align-items:center"><strong>Sahi form suno:</strong>'+speakBtn(q.answer)+"</p>"+
     '<button class="btn btn-solid" id="nextBtn">'+(last?"Result dekho":"Next question")+"</button>"+
     '<div class="autonext"><i style="animation-duration:'+secs+'s"></i></div></div>';
@@ -857,7 +990,8 @@ function diagArena(){
   var box=document.getElementById("diagBox"),idx=0,score=0,t0=Date.now(),pillars={};
   function draw(){
     if(idx>=C.DIAGNOSTIC.length){
-      completeDay(1,score,C.DIAGNOSTIC.length);
+      completeDay(1,score,C.DIAGNOSTIC.length,{marks:score,total:C.DIAGNOSTIC.length,
+        solved:score,firstTry:score,secondTry:0,unsolved:C.DIAGNOSTIC.length-score,perType:{}});
       var secs=Math.round((Date.now()-t0)/1000);
       box.innerHTML='<div class="result-trophy">'+icon("trophy")+"</div>"+
        "<h3 style='text-align:center'>Diagnostic score: "+score+" / "+C.DIAGNOSTIC.length+" · "+secs+"s</h3>"+
@@ -878,7 +1012,7 @@ function diagArena(){
       var correct=b.dataset.opt===q.answer;if(correct)score++;
       pillars[q.pillar]=pillars[q.pillar]||{ok:0,n:0};pillars[q.pillar].n++;
       if(correct)pillars[q.pillar].ok++;
-      recordAttempt(1,{id:"diag"+idx,concept:q.pillar,prompt:q.prompt,answer:q.answer,explanation:q.why},correct,b.dataset.opt);
+      recordAttempt(1,{id:"diag"+idx,concept:q.pillar,prompt:q.prompt,answer:q.answer,explanation:q.why},correct,b.dataset.opt,correct?1:0);
       box.querySelectorAll(".opt").forEach(function(x){x.disabled=true;});
       b.classList.add(correct?"right":"wrong");
       document.getElementById("diagFb").innerHTML='<div class="feedback '+(correct?"ok":"bad")+'"><strong>'+
@@ -1027,6 +1161,7 @@ var flash={queue:[],idx:0,flipped:false,reviewed:0};
 function vocabPool(){
   var pool=[];
   Object.keys(C.AUTHORED).forEach(function(day){
+    if(!S.progress[day]||S.progress[day].status!=="completed")return;
     C.AUTHORED[day].vocab.forEach(function(w){pool.push({day:+day,word:w[0],meaning:w[1],example:w[2]});});});
   return pool;
 }
@@ -1036,14 +1171,18 @@ function vocabView(){
   flash={queue:due.length?due:pool,idx:0,flipped:false,reviewed:0};
   app.innerHTML='<div class="view-enter"><div class="eyebrow">Vocab Vault · spaced repetition</div>'+
    "<h1>Vocabulary <em>Vault</em></h1>"+
-   '<p class="lede">'+pool.length+" words authored days se · <strong style='color:var(--teal)'>"+due.length+
+   '<p class="lede">'+pool.length+" words completed lectures se (10 per lecture) · <strong style='color:var(--teal)'>"+due.length+
    " aaj due</strong> hain. Card flip karo, phir batao yaad tha ya nahi — schedule khud banta hai.</p>"+
    '<div class="progress" style="height:10px;margin:16px 0 8px"><i style="width:'+
      Math.round(pool.filter(function(w){var m=S.vocab[w.day+"|"+w.word];return m&&m.known;}).length/Math.max(1,pool.length)*100)+'%"></i></div>'+
    '<p style="display:flex;gap:9px;flex-wrap:wrap"><span class="chip" data-active="true">Review queue · '+due.length+' due</span>'+
-   Object.keys(C.AUTHORED).map(function(d){return '<span class="chip">Day '+d+" · 20 words</span>";}).join("")+"</p>"+
+   Object.keys(C.AUTHORED).filter(function(d){
+     return S.progress[d]&&S.progress[d].status==="completed";}).map(function(d){
+     return '<span class="chip">Day '+d+" · "+C.AUTHORED[d].vocab.length+" words</span>";}).join("")+"</p>"+
+   (pool.length?"":'<section class="glass" style="margin-bottom:16px"><h3>Abhi koi vocab set unlock nahi</h3>'+
+     '<p style="color:var(--dim)">Pehle ek lecture complete karo — us ke 10 words yahan flashcards mein ayenge.</p></section>')+
    '<div id="flashBox"></div>'+
-   sectionTitle("All Words","Har word ke saath normal + slow audio.")+
+   sectionTitle("All "+pool.length+" Words","Har word ke saath normal + slow audio.")+
    '<div class="vocab-grid">'+
    pool.map(function(w){var m=S.vocab[w.day+"|"+w.word];
      return '<div class="vocab-item"><span class="w de">'+esc(w.word)+"</span>"+speakBtn(w.word)+
@@ -1097,7 +1236,7 @@ function docsView(){
     ["download","Lecture Theory PDFs","Har authored lecture se theory PDF download — lecture page par button hai.","lectures"],
     ["exam","Goethe B1 Format","Lesen 65m · Hören ~40m · Schreiben 60m · Sprechen ~15m, har module 60/100.","exam"],
     ["pen","Revision Notes","Apni handwritten revision notes ka saaf version — errors Dashboard par.","dashboard"],
-    ["vocab","Vocab Sets","Authored days ke exactly-20 word sets, flashcards ke saath.","vocab"]];
+    ["vocab","Vocab Sets","Completed lectures ke exactly-10 word sets, flashcards ke saath.","vocab"]];
   app.innerHTML='<div class="view-enter"><div class="eyebrow">Documents</div><h1>Docs</h1>'+
    '<p class="lede">Roadmap, timetable aur exam documents — sab ek jagah.</p>'+
    '<div class="grid cols3" style="margin-top:20px">'+
@@ -1122,7 +1261,7 @@ function docsView(){
 /* ---------- dashboard ---------- */
 function dashboardView(){
   var done=completedCount(),cur=currentDay();
-  var known=Object.keys(S.vocab).filter(function(k){return S.vocab[k].known;}).length;
+  var known=vocabKnownCount(),vocabTotal=vocabTotalCount();
   var cal="";for(var d=1;d<=80;d++){
     var isDone=S.progress[d]&&S.progress[d].status==="completed";
     cal+='<i class="'+(isDone?"done":d===cur?"today":"")+'" title="Day '+d+" — "+esc(C.ROADMAP[d-1])+'">'+
@@ -1131,10 +1270,15 @@ function dashboardView(){
   S.errors.forEach(function(e){concepts[e.concept]=(concepts[e.concept]||0)+1;});
   var gaps=Object.keys(concepts).sort(function(a,b){return concepts[b]-concepts[a];}).slice(0,8);
   var maxGap=gaps.length?concepts[gaps[0]]:1;
-  var stats=[["flame",streak(),"","Day streak"],["check",done,"/80","Days done"],
-    ["target",accuracy(),"%","Arena accuracy"],["vocab",known,"","Words known"],
+  var stats=[["check",done,"/80","Days completed"],["flame",streak(),"","Day streak"],
+    ["target",arenaAttempts().length,"","Exercise attempts"],
+    ["zap",accuracy(),"%","Accuracy"],
+    ["vocab",known,"/"+vocabTotal,"Vocab known"],
     ["list",S.errors.length,"","Open errors"]];
   app.innerHTML='<div class="view-enter"><div class="eyebrow">Tumhari progress</div><h1>Dashboard</h1>'+
+   '<p style="color:var(--dim);margin:0 0 14px">Counting: Days completed mein Day 1 diagnostic bhi shamil hai; '+
+   'Exercise attempts aur Accuracy sirf asal lecture arenas se hain (diagnostic aur retries count nahi); '+
+   'Vocab known sirf completed lectures ke 10-word sets se hai.</p>'+
    '<div class="stat-grid">'+stats.map(function(s,i){
      return '<section class="glass list-card stat-card jelly rv rv-cascade" style="animation-delay:'+(i*80)+'ms">'+
       '<span class="icon-tile sm">'+icon(s[0])+'</span><div class="sc-v" style="margin-top:10px" data-count="'+s[1]+'" data-suffix="'+s[2]+'">0'+s[2]+

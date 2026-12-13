@@ -1038,3 +1038,13 @@ main{padding-bottom:192px}
     -webkit-backdrop-filter:blur(10px) saturate(180%) brightness(1.04);
     backdrop-filter:blur(10px) saturate(180%) brightness(1.04)}
 }
+
+/* ---------- port: marks card, done state, large answer boxes ---------- */
+.ans-box{width:100%;min-height:118px;margin-top:14px;padding:16px 18px;
+  font-size:18px;line-height:1.6;resize:vertical;box-sizing:border-box}
+.ans-box::placeholder{color:#9db0bf}
+.builder-built{min-height:72px;display:flex;align-items:center;flex-wrap:wrap}
+.marks-card{padding:28px 22px}
+.marks-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:18px;text-align:left}
+@media(min-width:720px){.marks-grid{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:900px){.stat-grid{grid-template-columns:repeat(3,1fr)}}
