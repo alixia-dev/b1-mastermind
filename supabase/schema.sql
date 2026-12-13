@@ -21,8 +21,9 @@ create table if not exists public.day_progress (
   user_id uuid not null references auth.users (id) on delete cascade,
   day int not null check (day between 1 and 80),
   status text not null default 'in_progress' check (status in ('in_progress','completed')),
-  arena_score int,
+  arena_score numeric(5,1),
   arena_total int,
+  arena_detail jsonb,
   completed_at timestamptz,
   updated_at timestamptz not null default now(),
   primary key (user_id, day)
@@ -141,3 +142,9 @@ grant select, insert, update, delete on
   public.profiles, public.day_progress, public.attempts, public.error_list,
   public.vocab_marks, public.resume_state, public.activity_days
   to authenticated;
+
+-- ---------- Migration for existing databases (marks card detail) ----------
+alter table public.day_progress
+  alter column arena_score type numeric(5,1);
+alter table public.day_progress
+  add column if not exists arena_detail jsonb;
