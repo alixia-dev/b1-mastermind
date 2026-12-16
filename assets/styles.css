@@ -1129,3 +1129,57 @@ svg.ic{width:20px;height:20px;flex:none}
   overflow-wrap:anywhere}
 .ask-context svg.ic{width:16px;height:16px}
 #doubtPanel .ask-thread,.ask-grid .ask-thread{min-width:0}
+
+/* ===== Colour theory + parity pass 2026-12-16 (Hamza screenshot) =====
+   Rule everywhere: lecture/card TITLE orange only; date eyebrow, unlock
+   line and all meta/body soft white; icons teal. Roadmap side line and
+   orange day-number circles unchanged. */
+.eyebrow,.lec-card .lc-eyebrow,.next-card .nc-day,.theory-layer{
+  color:rgba(247,250,248,.82)}
+.lec-card .lc-t,.next-card .nc-t{color:var(--orange)}
+.lec-card .lc-date,.lec-card .lc-status,
+.lec-card .lc-status.locked{color:rgba(247,250,248,.88)}
+.lec-card .lc-status.done{color:var(--teal)}
+.lec-card .lc-status svg.ic{stroke:var(--teal)}
+.next-card .nc-s,.explore-s,.feature-card p{color:var(--dim)}
+.briefing-pill{color:var(--text)}
+.briefing-pill svg.ic{stroke:var(--teal);
+  filter:drop-shadow(0 1px 5px rgba(45,212,191,.45))}
+.panel-resume{color:var(--text)}
+.board-row .board svg.ic{stroke:var(--teal);
+  filter:drop-shadow(0 1px 5px rgba(45,212,191,.45))}
+.mission-top .mt-l{color:rgba(247,250,248,.88)}
+
+/* Phone parity: non-list glass was still base blur(28-34px)
+   brightness(1.5) = milky/frosted + per-card backdrop blur flicker.
+   Phone contract (Final v1): opaque smoked cards everywhere in the
+   scrolling page, real blur ONLY on fixed chrome (header pill,
+   bottom nav, Any Doubt + panel). Desktop fine-pointer glass
+   already matches spec via the final cascade above. */
+@media(pointer:coarse){
+  .glass,.glass-strong,.ghost-glass{
+    background:#0d141d;
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+    border-color:rgba(255,255,255,.30)}
+  .btn,.chip,.briefing-pill,.stat-pill{
+    background:#101922;
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+    border-color:rgba(255,255,255,.32)}
+  .btn-solid{background:var(--teal)}
+  .btn-cta{background:var(--orange)}
+  .chip[data-active="true"]{background:var(--teal)}
+  .bubble.assistant{background:#0d141d;
+    -webkit-backdrop-filter:none;backdrop-filter:none}
+  .detail-sheet .sheet{background:#0d141d;
+    -webkit-backdrop-filter:none;backdrop-filter:none}
+  /* fixed chrome keeps real liquid-glass blur */
+  .topbar-pill{
+    -webkit-backdrop-filter:blur(18px) saturate(180%) brightness(1.05);
+    backdrop-filter:blur(18px) saturate(180%) brightness(1.05)}
+  /* no infinite shadow pulses on phone (flicker source); static ring */
+  .tl-item.current .tl-node{animation:none;
+    box-shadow:0 0 0 5px rgba(255,122,24,.22)}
+  #anyDoubt::after{animation:none;
+    box-shadow:0 0 0 3px rgba(255,122,24,.28)}
+  .glass::after{display:none}
+}

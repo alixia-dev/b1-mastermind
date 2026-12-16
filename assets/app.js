@@ -1142,7 +1142,7 @@ function renderGate(day){
   var hasSaved=saved&&((saved.answers&&saved.answers.length)||saved.tries);
   if(gateState[day]!=="clear"&&hasSaved){
     var total=C.AUTHORED[day].arena.length;
-    box.innerHTML='<div class="eyebrow" style="color:var(--teal)">Exercise · Resume</div>'+
+    box.innerHTML='<div class="eyebrow">Exercise · Resume</div>'+
      '<h3>Wahin se continue karo jahan chhoda tha</h3>'+
      '<p style="color:var(--dim)">Question '+Math.min(total,(saved.idx||0)+1)+' of '+total+
      ' · Marks '+fmtMarks(saved.marks||0)+' / '+total+' locked hain. Pehle jawab dobara nahi khulenge.</p>'+
@@ -1155,7 +1155,7 @@ function renderGate(day){
     box.innerHTML='<div class="eyebrow">Confusion Gate</div><h3>Clear ✓ — arena open hai</h3>'+
      '<p style="color:var(--dim)">'+(hasSaved?"Resume ho gaya — pehle marks locked hain.":"16 questions. Har ghalti error list mein jayegi.")+'</p>';
     startArena(day);return;}
-  box.innerHTML='<div class="eyebrow" style="color:var(--teal)">Confusion Gate</div><h3>Koi confusion baaki hai?</h3>'+
+  box.innerHTML='<div class="eyebrow">Confusion Gate</div><h3>Koi confusion baaki hai?</h3>'+
    '<p>Theory parh li? Agar kuch atka hai to pehle Any Doubt se pooch lo — exercise us ke baad hi faida degi.</p>'+
    '<p class="gate-btns">'+
    '<button class="btn btn-cta" id="gateClear">All clear — arena unlock karo</button>'+
@@ -1639,7 +1639,7 @@ function dashboardView(){
    (S.errors.length?S.errors.slice(0,20).map(function(e){
      return '<div class="error-item"><strong style="color:var(--orange)">'+esc(e.concept)+
      '</strong> <small class="dim">Day '+(e.day||"—")+"</small><br>"+esc(e.prompt||"")+
-     '<br><span style="color:var(--orange)">Tumhara: '+esc(e.wrong_answer||"")+
+     '<br><span style="color:var(--dim)">Tumhara: '+esc(e.wrong_answer||"")+
      '</span> → <span class="de">'+esc(e.correct_answer||"")+"</span>"+
      (e.explanation?"<br><small class='dim'>"+esc(e.explanation)+"</small>":"")+
      '<p style="display:flex;gap:10px;align-items:center;margin:8px 0 0"><strong>Sahi form suno:</strong>'+speakBtn(e.correct_answer||"")+
