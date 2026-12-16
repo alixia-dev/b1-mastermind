@@ -1,4 +1,4 @@
-# Mastermind — standalone multi-level app (A2 + B1)
+# Mastermind — standalone multi-level app (A1–B2; A2 + B1 live)
 
 Static web app (zero build). Supabase Auth + Postgres with RLS for per-user
 progress / streak / attempts / errors / vocab / resume. Design = Final v1
@@ -65,8 +65,9 @@ Auth against the real Supabase project works locally once
 
 ## Multi-level (2026-12-16)
 
-- After login, new users choose level A1/A2/B1/B2 (A2+B1 live, A1+B2
-  Coming Soon), then one-by-one onboarding (start date, target/duration,
+- After login, new users choose level A1/A2/B1/B2 (A2+B1 live; A1+B2
+  cards are tappable and show a "coming soon hai — filhaal A2 ya B1
+  choose karo" notification, staying on the select screen), then one-by-one onboarding (start date, target/duration,
   daily minutes, days/week, rest day, goal) generates a personal dated
   schedule shown in Roadmap; editable in Profile, level switcher there too.
 - A2 = Hamza's 65-day Master Roadmap; Days 1-5 full lectures, Day 6+
@@ -102,3 +103,10 @@ Auth against the real Supabase project works locally once
   the app upload. Before that migration the app falls back to legacy
   writes for activity/resume and localStorage for schedule/early
   unlocks.
+
+- Intro/login are universal before login/onboarding showing ALL levels
+  (STUDENT, Gate A1 · A2 · B1 · B2, Boarding · Goethe A1–B2, Journey
+  Your Pace, "A1–B2 Mastermind" copy/title/meta/manifest; Hamza's photo
+  stays). After login +
+  level choice the boarding card/Mission ID personalize to that learner's
+  display name, gate = level, journey = 65/80 Tage.
