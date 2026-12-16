@@ -78,6 +78,21 @@ create table if not exists public.resume_state (
   updated_at timestamptz not null default now()
 );
 
+-- ---------- arena_progress (mid-arena resume/lock) ----------
+-- One row per user+day: state jsonb holds idx, marks, answers, hint/tries
+-- state and per-type marks, saved after every answered question so an
+-- interrupted arena resumes exactly at the next unanswered question with
+-- prior marks locked. Cleared when the day completes. The app works
+-- before this migration via a localStorage backup keyed user+day.
+create table if not exists public.arena_progress (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day int not null check (day between 1 and 80),
+  idx int not null default 0 check (idx between 0 and 16),
+  state jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, day)
+);
+
 -- ---------- activity_days (streak) ----------
 create table if not exists public.activity_days (
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -113,6 +128,7 @@ alter table public.error_list    enable row level security;
 alter table public.vocab_marks   enable row level security;
 alter table public.resume_state  enable row level security;
 alter table public.activity_days enable row level security;
+alter table public.arena_progress enable row level security;
 
 -- profiles: own row only (id = auth.uid())
 drop policy if exists "profiles own" on public.profiles;
@@ -123,7 +139,7 @@ create policy "profiles own" on public.profiles
 do $$
 declare t text;
 begin
-  foreach t in array array['day_progress','attempts','error_list','vocab_marks','resume_state','activity_days']
+  foreach t in array array['day_progress','attempts','error_list','vocab_marks','resume_state','activity_days','arena_progress']
   loop
     execute format('drop policy if exists "%s own" on public.%I', t, t);
     execute format(
@@ -140,7 +156,8 @@ end $$;
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on
   public.profiles, public.day_progress, public.attempts, public.error_list,
-  public.vocab_marks, public.resume_state, public.activity_days
+  public.vocab_marks, public.resume_state, public.activity_days,
+  public.arena_progress
   to authenticated;
 
 -- ---------- Migration for existing databases (marks card detail) ----------
