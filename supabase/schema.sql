@@ -217,3 +217,35 @@ create index if not exists attempts_user_level_day_idx
   on public.attempts (user_id, level, day, created_at desc);
 create index if not exists error_list_user_level_idx
   on public.error_list (user_id, level, resolved, created_at desc);
+
+-- ---------- Date-unlock + per-level streak/resume (2026-12-16) ----------
+-- Lecture unlocking needs no new table: each learner's schedule (dates +
+-- earlyUnlocks) lives in profiles.schedule jsonb, keyed by level, on their
+-- own profile row (RLS: profiles own). Streak (activity_days) and
+-- resume_state become per user + level so an A2 learner's streak/resume
+-- never mixes with B1 (existing rows default to B1, Hamza's data intact).
+alter table public.activity_days add column if not exists level text not null default 'B1'
+  check (level in ('A1','A2','B1','B2'));
+
+do $$
+begin
+  if exists (select 1 from pg_constraint where conname='activity_days_pkey'
+             and pg_get_constraintdef(oid) not like '%level%') then
+    alter table public.activity_days drop constraint activity_days_pkey;
+    alter table public.activity_days add primary key (user_id, level, activity_date);
+  end if;
+  if exists (select 1 from pg_constraint where conname='resume_state_pkey'
+             and pg_get_constraintdef(oid) not like '%level%') then
+    alter table public.resume_state drop constraint resume_state_pkey;
+    alter table public.resume_state add primary key (user_id, level);
+  end if;
+end $$;
+
+create index if not exists activity_days_user_level_date_idx
+  on public.activity_days (user_id, level, activity_date desc);
+create index if not exists day_progress_user_level_day_idx
+  on public.day_progress (user_id, level, day);
+create index if not exists vocab_marks_user_level_day_idx
+  on public.vocab_marks (user_id, level, day);
+create index if not exists arena_progress_user_level_day_idx
+  on public.arena_progress (user_id, level, day);
