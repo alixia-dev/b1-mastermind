@@ -1,4 +1,4 @@
-/* Mastermind standalone app — multi-level (A2/B1), Final v1 Liquid Glass.
+/* Mastermind standalone app — multi-level (A1–B2; A2/B1 live), Final v1 Liquid Glass.
    Supabase auth + per-user data; RLS protects every row. */
 (function(){
 "use strict";
@@ -15,6 +15,19 @@ var S={user:null,profile:null,progress:{},attempts:[],errors:[],vocab:{},activit
   raw:{progress:[],attempts:[],errors:[],vocab:[],arena:[],activity:[],resume:[]}};
 function totalDays(){return C.ROADMAP.length;}
 function levelTitle(){return S.level+" Mastermind";}
+/* Universal before login/onboarding; personal only after a level is chosen. */
+function hasChosenLevel(){return !!(S.user&&S.loaded&&!S.needsOnboarding);}
+function updateDocumentTitle(){
+  document.title=(hasChosenLevel()?levelTitle():"A1\u2013B2 Mastermind")+
+    " — Mission Far from Home";}
+function introIdentity(){
+  if(!hasChosenLevel())return {name:"STUDENT",passenger:"Student",
+    gate:"A1 \u00b7 A2 \u00b7 B1 \u00b7 B2",journey:"Your Pace",
+    boarding:"Boarding \u00b7 Goethe A1\u2013B2"};
+  var name=String(displayName()||"Student").trim().toUpperCase().slice(0,12)||"STUDENT";
+  return {name:name,passenger:name,gate:S.level,
+    journey:totalDays()+" Tage",
+    boarding:"Boarding \u00b7 Goethe-Zertifikat "+S.level};}
 function rowLevel(r){return (r&&r.level)||"B1";}
 function applyLevel(level){
   S.level=CONTENT[level]?level:"B1";C=CONTENT[S.level];
@@ -33,7 +46,7 @@ function applyLevel(level){
     .forEach(function(r){S.activity[r.activity_date]=true;});
   var rr=(S.raw.resume||[]).filter(function(r){return rowLevel(r)===S.level;})[0];
   S.resume=rr?{view:rr.view||"home",day:rr.day||null}:{view:"home",day:null};
-  document.title=levelTitle()+" — Mission Far from Home";
+  updateDocumentTitle();
 }
 function isoDate(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function parseISO(x){var a=String(x||"").split("-");return a.length===3?new Date(+a[0],+a[1]-1,+a[2]):new Date();}
@@ -224,28 +237,44 @@ var BOTTOM=[["home","Home"],["roadmap","Roadmap"],["lectures","Lectures"],["voca
     requestAnimationFrame(loop);})();
 })();
 
-/* ---------- intro: boarding pass, once/session, 4.1s, tap-skip ---------- */
-(function(){
-  var el=document.getElementById("intro");
-  window.__introActive=true;
-  if(sessionStorage.getItem("b1-intro")){window.__introActive=false;el.remove();return;}
-  var letters=displayName().toUpperCase().slice(0,12).split("").map(function(ch,i){
-    return '<span class="ltr" style="animation-delay:'+(i*140)+'ms">'+ch+"</span>";}).join("");
-  el.innerHTML='<div class="intro-card" id="introCard">'+
-    '<div class="intro-stage" style="animation-delay:.3s"><div class="intro-photo"><b>H</b>'+
+/* ---------- intro: boarding pass, once/session, 4.1s, tap-skip ----------
+   Universal for everyone before login/onboarding (Hamza's photo stays);
+   once the learner + level are known it personalizes in place. */
+function introCardHTML(id){
+  var letters=id.name.split("").map(function(ch,i){
+    return '<span class="ltr" style="animation-delay:'+(i*140)+'ms">'+
+      esc(ch===" "?"\u00a0":ch)+"</span>";}).join("");
+  return '<div class="intro-card" id="introCard">'+
+    '<div class="intro-stage" style="animation-delay:.3s"><div class="intro-photo"><b>M</b>'+
       '<img src="assets/intro.jpg" alt="" onerror="this.remove()" /></div></div>'+
-    '<div class="intro-stage" style="animation-delay:.15s"><div class="intro-kicker">Boarding · Goethe-Zertifikat '+S.level+'</div></div>'+
-    '<div class="intro-name" aria-label="HAMZA">'+letters+"</div>"+
+    '<div class="intro-stage" style="animation-delay:.15s"><div class="intro-kicker">'+
+      esc(id.boarding)+'</div></div>'+
+    '<div class="intro-name" aria-label="'+esc(id.name)+'">'+letters+"</div>"+
     '<div class="intro-stage" style="animation-delay:1.05s"><p class="intro-mission">Mission Far from Home</p></div>'+
     '<div class="intro-stage" style="animation-delay:1.55s"><div class="intro-route"><span>Home</span>'+
       '<span class="track"><span class="intro-plane">'+icon("plane")+"</span></span><span>Deutschland</span></div></div>"+
     '<div class="intro-stage" style="animation-delay:2.2s"><div class="intro-pass">'+
-      "<span><small>Passenger</small><b>HAMZA</b></span><span><small>Gate</small><b>B1</b></span>"+
-      "<span><small>Journey</small><b>"+totalDays()+" Tage</b></span><span><small>Seat</small><b>1A · Focus</b></span></div></div>"+
+      "<span><small>Passenger</small><b>"+esc(id.passenger)+"</b></span>"+
+      "<span><small>Gate</small><b>"+esc(id.gate)+"</b></span>"+
+      "<span><small>Journey</small><b>"+esc(id.journey)+"</b></span>"+
+      "<span><small>Seat</small><b>1A \u00b7 Focus</b></span></div></div>"+
     '<div class="intro-stage" style="animation-delay:2.75s"><p class="intro-line">Jeden Tag ein Schritt — roz ek qadam Deutschland ki taraf.</p>'+
       '<div class="intro-progress"><i></i></div>'+'<p class="intro-skip">Tap to skip</p></div></div>';
+}
+function updateIntroIdentity(){
+  var el=document.getElementById("intro");
+  if(!el||el.classList.contains("gone"))return;
+  var id=introIdentity(),sig=JSON.stringify(id);
+  if(el.dataset.identity===sig)return;
+  el.dataset.identity=sig;el.innerHTML=introCardHTML(id);
   requestAnimationFrame(function(){requestAnimationFrame(function(){
     var card=document.getElementById("introCard");if(card)card.classList.add("play");});});
+}
+(function(){
+  var el=document.getElementById("intro");
+  window.__introActive=true;
+  if(sessionStorage.getItem("b1-intro")){window.__introActive=false;el.remove();return;}
+  updateIntroIdentity();
   var done=false;
   function close(){if(done)return;done=true;sessionStorage.setItem("b1-intro","1");
     el.classList.add("gone");
@@ -412,7 +441,7 @@ async function loadUserData(){
     }
     if(!S.needsOnboarding)await markActivity();
   }catch(e){dbFail(e);}
-  S.loaded=true;
+  S.loaded=true;updateDocumentTitle();updateIntroIdentity();
 }
 async function markActivity(){
   var t=todayStr();if(S.activity[t]||!sb||!S.user)return;S.activity[t]=true;
@@ -611,10 +640,11 @@ function fieldErr(id,msg){var i=document.getElementById(id),e=document.getElemen
   if(i)i.setAttribute("aria-invalid",msg?"true":"false");
   if(e){e.textContent=msg||"";e.classList.toggle("show",!!msg);}return !msg;}
 function authView(){
+  updateDocumentTitle();
   var signup=authMode==="signup";
   app.innerHTML='<div class="view-enter auth-wrap">'+
    '<div class="eyebrow">Mission Far from Home</div>'+
-   '<h1>Mission <em style="font-style:italic">Far from Home</em></h1><p class="lede">'+levelTitle()+' — '+totalDays()+'-day Goethe '+S.level+' system. Login karo, tumhari progress, streak, errors aur vocab sirf tumhari.</p>'+
+   '<h1>Mission <em style="font-style:italic">Far from Home</em></h1><p class="lede">A1–B2 Mastermind — Goethe Deutsch system. Login karo, apna level choose karo; tumhari progress, streak, errors aur vocab sirf tumhari.</p>'+
    '<div class="glass glass-strong feature" style="margin-top:22px">'+
    '<div class="tabs" role="tablist"><button type="button" class="chip" data-auth="login" data-active="'+(!signup)+'">Log in</button>'+
    '<button type="button" class="chip" data-auth="signup" data-active="'+signup+'">Sign up</button></div>'+
@@ -674,7 +704,7 @@ function authView(){
           authNotice="Account ban gaya! Email confirmation link "+email+" par bheja hai — inbox (aur spam) check karke link par click karo, phir yahan login karo.";
           authView();return;
         }
-        toast("Welcome to "+levelTitle()+"!");
+        toast("Welcome to A1\u2013B2 Mastermind!");
       }else{
         var r2=await sb.auth.signInWithPassword({email:email,password:pass});
         if(r2.error)throw r2.error;
@@ -698,8 +728,10 @@ async function logout(){if(sb)await sb.auth.signOut();S.user=null;clearUserState
 function missionCard(){
   var done=completedCount(),cur=currentDay(),pct=Math.round(done/totalDays()*100);
   var resumeDay=cur; /* home CTA = next incomplete day */
-  var letters="HAMZA".split("").map(function(ch,i){
-    return '<span class="ltr" style="animation-delay:'+(250+i*90)+'ms">'+ch+"</span>";}).join("");
+  var letters=String(displayName()||"Student").trim().toUpperCase().slice(0,12)
+    .split("").map(function(ch,i){
+    return '<span class="ltr" style="animation-delay:'+(250+i*90)+'ms">'+
+      esc(ch===" "?"\u00a0":ch)+"</span>";}).join("");
   return '<div class="mission-wrap"><button type="button" class="glass glass-strong mission jelly" '+
    'data-go="lecture" data-day="'+resumeDay+'" aria-label="Mission ID — resume Day '+resumeDay+'">'+
    '<span class="mission-top"><span class="mt-l">'+icon("plane")+"Mission ID · Goethe "+S.level+"</span>"+
@@ -1812,12 +1844,15 @@ function onboardingView(){
     obShell("Choose your level","Apna current level select karo. A2 aur B1 live hain — baaki jald aa rahe hain.",
      '<div class="grid cols2">'+levels.map(function(l){
        return '<button type="button" class="glass list-card feature-card jelly ob-level" data-level="'+l[0]+'" '+
-        (l[2]?'disabled aria-disabled="true" style="opacity:.55;cursor:not-allowed"':'')+'>'+
+        (l[2]?' aria-disabled="true" style="opacity:.7"':'')+'>'+
         '<span class="icon-tile lg">'+icon("exam")+'</span><h2>'+l[0]+'</h2><p>'+l[1]+'</p>'+
         (l[2]?'<span class="chip">Coming Soon</span>':'<span class="chip" data-active="true">Live — start karo</span>')+
         '</button>';}).join("")+'</div>');
-    app.querySelectorAll(".ob-level:not([disabled])").forEach(function(b){
-      b.onclick=function(){OB.level=b.dataset.level;obNext();};});
+    app.querySelectorAll(".ob-level").forEach(function(b){
+      b.onclick=function(){
+        if(b.dataset.level==="A1"||b.dataset.level==="B2"){
+          toast(b.dataset.level+" coming soon hai \u2014 filhaal A2 ya B1 choose karo");return;}
+        OB.level=b.dataset.level;obNext();};});
     return;
   }
   if(OB.step===1){
@@ -1922,7 +1957,8 @@ function onboardingView(){
     if(prev&&Array.isArray(prev.earlyUnlocks))
       sched.earlyUnlocks=Array.from(new Set([].concat(sched.earlyUnlocks||[],prev.earlyUnlocks)));
     S.schedules[OB.level]=sched;applyLevel(OB.level);
-    S.needsOnboarding=false;await saveProfileLevel();await markActivity();
+    S.needsOnboarding=false;updateDocumentTitle();updateIntroIdentity();
+    await saveProfileLevel();await markActivity();
     toast(OB.level+" schedule save ho gaya — Day 1 "+
       (sched.dates[0]<=todayStr()?"ready hai!":dayDateFromISO(sched.dates[0])+" ko unlock hoga."));
     OB=null;go("home");};
@@ -1942,7 +1978,7 @@ function profileView(){
    ["A1","A2","B1","B2"].map(function(l){
      var soon=(l==="A1"||l==="B2");
      return '<button type="button" class="chip lvl-switch" data-lvl="'+l+'" data-active="'+(S.level===l)+'"'+
-      (soon?' disabled aria-disabled="true" style="opacity:.55"':"")+'>'+l+(soon?" · Coming Soon":"")+'</button>';}).join("")+'</p>'+
+      (soon?' aria-disabled="true" style="opacity:.7"':"")+'>'+l+(soon?" · Coming Soon":"")+'</button>';}).join("")+'</p>'+
    '<h3>Schedule — '+S.level+'</h3><p style="color:var(--dim)">'+(S.schedule?
      dayDate(1)+" → "+dayDate(totalDays())+" · "+S.schedule.daysPerWeek+" din/week · "+
      S.schedule.dailyMinutes+" min roz · goal: "+esc(S.schedule.goal||"exam"):"Schedule set nahi hai.")+'</p>'+
@@ -1957,9 +1993,12 @@ function profileView(){
    '<button class="btn btn-cta" id="logoutBtn">'+icon("logout")+"Log out</button></p></section></div>";
   document.getElementById("logoutBtn").onclick=logout;
   document.getElementById("schedEdit").onclick=function(){startOnboarding(S.level,true);};
-  app.querySelectorAll(".lvl-switch:not([disabled])").forEach(function(b){
+  app.querySelectorAll(".lvl-switch").forEach(function(b){
     b.onclick=async function(){
-      var lvl=b.dataset.lvl;if(lvl===S.level)return;
+      var lvl=b.dataset.lvl;
+      if(lvl==="A1"||lvl==="B2"){
+        toast(lvl+" coming soon hai \u2014 filhaal A2 ya B1 choose karo");return;}
+      if(lvl===S.level)return;
       if(!S.schedules[lvl]){startOnboarding(lvl,false);return;}
       applyLevel(lvl);await saveProfileLevel();await markActivity();
       toast(lvl+" par switch ho gaye — progress alag save hai.");go("home");};});
@@ -1993,7 +2032,7 @@ function renderChrome(){
        '<span class="icon-tile">'+icon(it[0])+"</span><span>"+it[1]+"</span></button>";}).join("")+
     '<button type="button" class="panel-btn" id="panelLogout">'+
       '<span class="icon-tile">'+icon("logout")+"</span><span>Log out</span></button>"+
-    '<div class="panel-foot">🔥 '+streak()+" din streak · "+completedCount()+"/80 done"+
+    '<div class="panel-foot">🔥 '+streak()+" din streak · "+completedCount()+"/"+totalDays()+" done"+
     '<div class="progress"><i style="width:'+Math.round(completedCount()/totalDays()*100)+'%"></i></div>'+
     dayDate(1)+" → "+dayDate(totalDays())+"<br><em>Jeden Tag ein Schritt.</em></div>";
   panel.querySelectorAll("[data-nav]").forEach(function(b){
@@ -2150,6 +2189,8 @@ async function boot(){
   });
 }
 window.__mastermind={S:S,genSchedule:genSchedule,applyLevel:applyLevel,totalDays:totalDays,
+  introIdentity:introIdentity,updateIntroIdentity:updateIntroIdentity,
+  updateDocumentTitle:updateDocumentTitle,authView:authView,missionCard:missionCard,
   isDateLocked:isDateLocked,unlockEarly:unlockEarly,scheduledISO:scheduledISO,
   overdueDays:overdueDays,streak:streak,lectureView:lectureView,go:go};
 boot();
