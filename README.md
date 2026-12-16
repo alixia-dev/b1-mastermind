@@ -148,3 +148,22 @@ note. CORS allows `https://b1-mastermind.vercel.app` + localhost:8000.
   stays). After login +
   level choice the boarding card/Mission ID personalize to that learner's
   display name, gate = level, journey = 65/80 Tage.
+
+## Colour theory + phone parity (2026-12-16)
+- Cards everywhere: title orange only; date eyebrow / unlock line / meta soft white; icons teal. Roadmap teal side line + orange day circles unchanged.
+- Phone (coarse pointer): opaque smoked cards/buttons/chips, no per-card backdrop blur; real blur only on fixed chrome (header pill, bottom nav, Any Doubt). No infinite shadow pulses on phone.
+
+## Professional polish pass (2026-12-16)
+Spacing/radius/shadow tokens, typography hierarchy, button/input states (incl. loading spinner), skeleton loading, icon+copy+CTA empty states, toast/sheet transitions, segmented onboarding progress, dashboard stat alignment, theory measure, arena selected/right/wrong marks, nav active states, profile grouping, 44px tap targets, focus-visible, safe-area, reduced-motion. Final v1 identity and colour theory unchanged; no feature/data changes.
+
+## See Translation in arena (2026-12-16)
+Every arena question has a small "See Translation" button under the
+question: tap shows the English translation (`en` field on each question
+in `assets/content.js` — B1 Days 2–8, A2 Days 1–5, plus the B1 Day 1
+diagnostic), tap again hides it. No marks penalty; state resets on each
+new question. Translations explain the sentence/instruction and key
+words but deliberately do not gloss answer-bearing options (relative
+pronouns, connectors, verb forms), so the grammar choice stays the
+learner's. Future questions authored without `en` get a word-help gloss
+fallback in `questionTranslation()` — still author `en` for new lectures.
+Standalone only for now; Muse Space port later.
