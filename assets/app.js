@@ -395,7 +395,7 @@ function clearUserState(){
   S.profile=null;S.progress={};S.attempts=[];S.errors=[];S.vocab={};S.activity={};
   S.arenaProgress={};S.schedule=null;S.schedules={};S.resume={view:"home",day:null};
   S.raw={progress:[],attempts:[],errors:[],vocab:[],arena:[],activity:[],resume:[]};
-  S.dbError=null;S.day=null;gateState={};askThread=[];arena=null;OB=null;}
+  S.dbError=null;S.day=null;gateState={};askThread=[];askCache={};askBusy=false;arena=null;OB=null;}
 async function loadUserData(){
   clearUserState();
   if(!sb||!S.user)return;
@@ -1482,7 +1482,7 @@ function examView(){
         ["Word count ~"+target+" ("+Math.round(target*.8)+"–"+Math.round(target*1.25)+")",n>=target*.8&&n<=target*1.25]];
       sec.querySelector(".schreibFb").innerHTML='<div class="feedback">'+
         checks.map(function(c){return "<p style='margin:6px 0'>"+(c[1]?"✓":"✗")+" "+c[0]+"</p>";}).join("")+
-        '<p style="color:var(--dim)">Gehri checking ke liye text Assistant mein Ask Muse se bhejo — sawal + context copy ho jayega.</p></div>';};
+        '<p style="color:var(--dim)">Gehri checking ke liye ye text Assistant mein paste karke poochho — live AI jawab dega.</p></div>';};
   });
   afterRender();
 }
@@ -1683,30 +1683,37 @@ function dashboardView(){
 }
 
 /* ---------- assistant / Any Doubt ---------- */
+/* Live AI for EVERY logged-in user (no Muse needed): the app calls the
+   Supabase Edge Function "assistant", which holds the Gemini key in
+   Supabase secrets server-side and verifies the user's JWT. The key is
+   never in this frontend. Built-in ELI5 below is fallback only. */
 var askThread=[];
+var askCache={}; /* exact-repeat answers (live successes only) */
+var askBusy=false;
 function askBoxHTML(idPrefix){
   return '<p style="margin:0 0 12px"><span class="chip" data-active="true">'+icon("assistant")+
    (S.day&&S.view==="lecture"?"Day "+S.day+" — "+esc(C.ROADMAP[S.day-1]):"General Goethe "+S.level+"")+"</span></p>"+
    '<div class="ask-thread" id="'+idPrefix+'Thread">'+
    (askThread.length?askThread.map(function(m){
      return '<div class="bubble '+m.role+'">'+esc(m.text)+"</div>";}).join("")
-    :'<div class="bubble assistant">Assalam-o-Alaikum! Main tumhara B1 tutor hoon. Koi bhi confusion — grammar, vocab, exam format — yahan poochho. Jawab ELI5 style mein milega: short, precise, ek example ke saath.</div>')+
+    :'<div class="bubble assistant">Assalam-o-Alaikum! Main tumhara '+S.level+' tutor hoon. Koi bhi confusion — grammar, vocab, exam format — yahan poochho. Jawab ELI5 style mein milega: short, precise, ek example ke saath.</div>')+
    "</div>"+
-   '<p style="margin:0 0 4px"><small class="dim">Built-in ELI5 short answers yahan milte hain. Live Gemini is standalone app mein wired nahi hai (koi API key frontend mein nahi rakhi jati) — gehri explanation ke liye Ask Muse button hai.</small></p>'+
+   '<p style="margin:0 0 4px"><small class="dim">Live AI assistant har logged-in learner ke liye hai — Muse ki zaroorat nahi. Jawab ELI5: short, precise, ek example. Detail chahiye to likho "detail mein batao".</small></p>'+
    '<div class="suggest-row">'+
-   ["weil aur denn mein farq?","Relativsatz Akkusativ samjhao","Präteritum kab use karoon?","WO vs WOHIN samjhao"]
+   (S.level==="A2"
+     ?["weil aur denn mein farq?","Perfekt mein haben ya sein?","Modal verbs samjhao","WO vs WOHIN samjhao"]
+     :["weil aur denn mein farq?","Relativsatz Akkusativ samjhao","Präteritum kab use karoon?","WO vs WOHIN samjhao"])
      .map(function(s){return '<button type="button" class="chip suggest" data-q="'+esc(s)+'">'+esc(s)+"</button>";}).join("")+
    "</div>"+
    '<label class="f" for="'+idPrefix+'Text">Tumhara sawal</label>'+
    '<div class="ask-row"><textarea id="'+idPrefix+'Text" rows="3" placeholder="Maslan: weil aur denn mein farq samjhao…"></textarea></div>'+
    '<p style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">'+
    '<button class="btn btn-solid" id="'+idPrefix+'Send">'+icon("send")+"Send</button>"+
-   '<button class="btn btn-ghost" id="'+idPrefix+'Copy">'+icon("copy")+"Ask Muse</button></p>"+
+   '<button class="btn btn-ghost" id="'+idPrefix+'Copy">'+icon("copy")+"Ask Muse (optional)</button></p>"+
    '<div id="'+idPrefix+'Msg"></div>';
 }
-/* Built-in ELI5 fallback: short (2-4 lines) + one example. No API key in
-   the frontend — live Gemini needs a server route (Edge Function) that
-   this static standalone app does not have. Ask Muse covers depth. */
+/* Built-in ELI5 fallback (only when the live Edge Function call fails):
+   short (2-4 lines) + one example. No API key in the frontend, ever. */
 function eli5Answer(q){
   var t=" "+String(q).toLowerCase()+" ";
   function has(){for(var i=0;i<arguments.length;i++)if(t.indexOf(arguments[i])>=0)return true;return false;}
@@ -1752,8 +1759,44 @@ function eli5Answer(q){
     return "ELI5: Har lecture ke exactly 10 words hain — Vocab Vault mein flashcards + audio ke saath revise karo.\nWord ko sentence mein yaad karo, akela nahi: der Schlüssel, den ich suche.";
   var ctx=(S.day&&S.view==="lecture"&&C.AUTHORED[S.day])?
     "\nAaj ka surface rule: "+C.AUTHORED[S.day].surface:"";
-  return "ELI5: Is sawal ka short built-in jawab mere paas abhi nahi hai, aur live Gemini is standalone app mein wired nahi (API key frontend mein nahi rakhi jati)."+ctx+
-    "\nGehri explanation ke liye Ask Muse dabao — sawal + lesson context copy ho jayega, MFFH chat mein paste kar do.";
+  return "ELI5: Is sawal ka short built-in jawab mere paas abhi nahi hai."+ctx+
+    "\nSawal thoda specific karke dobara poochho — maslan apna sentence likh do, correction + wajah milegi.";
+}
+/* Live assistant call: Supabase Edge Function "assistant" (JWT-verified,
+   Gemini key in Supabase secrets). Returns {reply,source:"gemini"} on
+   success; on ANY failure returns the built-in ELI5 answer + a note, so
+   the learner always gets an answer. Exact repeats are cached (live
+   successes only — a fallback is never cached as if it were live). */
+async function askAssistant(q,history){
+  var inLecture=!!(S.day&&S.view==="lecture");
+  var cacheKey=S.level+"|"+(inLecture?S.day:"general")+"|"+q.trim().toLowerCase();
+  if(askCache[cacheKey])return {reply:askCache[cacheKey],source:"gemini",cached:true};
+  if(sb&&S.user&&sb.functions&&sb.functions.invoke){
+    try{
+      var invoke=sb.functions.invoke("assistant",{body:{
+        question:q,level:S.level,
+        day:inLecture?S.day:null,
+        title:inLecture?(C.ROADMAP[S.day-1]||""):"",
+        history:(history||[]).slice(-4)}});
+      var timeout=new Promise(function(_,reject){
+        setTimeout(function(){reject(new Error("assistant_timeout"));},25000);});
+      var r=await Promise.race([invoke,timeout]);
+      if(r&&!r.error&&r.data&&typeof r.data.reply==="string"&&r.data.reply.trim()){
+        askCache[cacheKey]=r.data.reply;
+        return {reply:r.data.reply,source:r.data.source||"gemini"};
+      }
+      if(window.console)console.warn("assistant live call failed:",
+        r&&r.error?(r.error.message||r.error):"empty reply");
+    }catch(e){
+      if(window.console)console.warn("assistant live call failed:",e&&e.message);
+    }
+  }
+  return {reply:eli5Answer(q)+
+    "\n\nNote: Live AI abhi unavailable hai — built-in ELI5 jawab diya hai. Thodi der baad dobara try karo.",
+    source:"fallback"};
+}
+function renderAskThread(){
+  if(S.view==="assistant")assistantView();else toggleDoubt(true,true);
 }
 function bindAskBox(idPrefix){
   var text=document.getElementById(idPrefix+"Text");
@@ -1765,11 +1808,23 @@ function bindAskBox(idPrefix){
     b.onclick=function(){text.value=b.dataset.q;text.focus();};});
   function context(){return S.day&&S.view==="lecture"?
     " (Context: Day "+S.day+" — "+C.ROADMAP[S.day-1]+")":" (Context: General Goethe "+S.level+")";}
-  document.getElementById(idPrefix+"Send").onclick=function(){
+  document.getElementById(idPrefix+"Send").onclick=async function(){
     var q=text.value.trim();if(!q){toast("Pehle sawal likho.");return;}
+    if(askBusy)return;
+    askBusy=true;
+    var history=askThread.slice(-4);
     askThread.push({role:"user",text:q});
-    askThread.push({role:"assistant",text:eli5Answer(q)});
-    if(S.view==="assistant")assistantView();else toggleDoubt(true,true);
+    askThread.push({role:"assistant",text:"Soch raha hoon…"});
+    renderAskThread();
+    try{
+      var res=await askAssistant(q,history);
+      askThread[askThread.length-1]={role:"assistant",text:res.reply};
+    }catch(e){
+      askThread[askThread.length-1]={role:"assistant",text:eli5Answer(q)+
+        "\n\nNote: Live AI abhi unavailable hai — built-in ELI5 jawab diya hai."};
+    }
+    askBusy=false;
+    renderAskThread();
   };
   document.getElementById(idPrefix+"Copy").onclick=async function(){
     var q=text.value.trim();if(!q){toast("Pehle sawal likho.");return;}
@@ -2192,6 +2247,7 @@ window.__mastermind={S:S,genSchedule:genSchedule,applyLevel:applyLevel,totalDays
   introIdentity:introIdentity,updateIntroIdentity:updateIntroIdentity,
   updateDocumentTitle:updateDocumentTitle,authView:authView,missionCard:missionCard,
   isDateLocked:isDateLocked,unlockEarly:unlockEarly,scheduledISO:scheduledISO,
-  overdueDays:overdueDays,streak:streak,lectureView:lectureView,go:go};
+  overdueDays:overdueDays,streak:streak,lectureView:lectureView,go:go,
+  askAssistant:askAssistant,eli5Answer:eli5Answer};
 boot();
 })();
