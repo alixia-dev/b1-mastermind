@@ -1096,3 +1096,9 @@ body.arena-active #bottomnav{display:none!important}
 .locked-lecture{border-style:dashed;border-color:rgba(255,122,24,.55)}
 /* ELI5 assistant answers: line breaks preserved */
 .bubble{white-space:pre-line}
+
+/* multi-level onboarding */
+.ob-level,.ob-daily,.ob-days,.ob-rest,.ob-goal{text-align:left;cursor:pointer;width:100%}
+.ob-level[disabled],.lvl-switch[disabled]{cursor:not-allowed}
+input[type="date"]{background:rgba(10,16,24,.55);color:var(--text);border:1px solid var(--border);
+  border-radius:16px;padding:14px 16px;color-scheme:dark}
