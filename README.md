@@ -10,9 +10,13 @@ serif headings, clear glass blur + bevel, PC dock, mobile bottom nav).
 - Publishable (anon) key is embedded in `assets/app.js` — public client key,
   safe in frontend. **Never** put the service_role key or DB password in code.
 - GitHub owner: `alixia-dev`. Content: 80 roadmap titles from locked Roadmap
-  V4; Day 2 theory/vocab recovered from the offline copy, Day 3 authored to
-  the same standard (10 vocab, 16-question arena each); other lectures show
-  standalone parent-topic intros until authored.
+  V4; Days 2-8 are full lectures (standalone parent-topic intro, deep theory,
+  exactly 10 vocab, hand-authored 16-question arena 4 types x4, Confusion
+  Gate, theory PDF). Day 9+ are locked placeholders ("full lecture tayyar ho
+  raha hai", no arena) until authored. Mid-arena progress is saved after
+  every answered question (localStorage backup keyed user+day, plus the
+  Supabase `arena_progress` table once `supabase/schema.sql` is re-run;
+  the app works before that migration via localStorage alone).
 
 ## Deploy checklist (for Muse to execute)
 
@@ -52,7 +56,9 @@ Auth against the real Supabase project works locally once
 
 - Gemini assistant: currently Ask-Muse copy placeholder. Wire via a Supabase
   Edge Function holding the Gemini key server-side; never ship the key.
-- Author remaining lectures (deep theory + 10 vocab + 16 arena per day) into
-  `assets/content.js` `AUTHORED` map.
+- Author remaining lectures from Day 9 (deep theory + 10 vocab + 16 arena
+  per day) into `assets/content.js` `AUTHORED` map; keep the next day ready
+  before it is needed. Re-run `supabase/schema.sql` once to add the
+  `arena_progress` table (idempotent).
 - Hören player + Schreiben checker from the Muse-hosted version are not yet
   ported; Exam view currently shows official format + phrase banks.
