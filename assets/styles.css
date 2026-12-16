@@ -1428,3 +1428,19 @@ input[type=date]:focus{border-color:var(--teal);box-shadow:0 0 0 4px rgba(45,212
   border-radius:0 14px 14px 0;background:rgba(45,212,191,.07);
   color:rgba(255,255,255,.88);font-size:15.5px;line-height:1.6}
 .trans-panel[hidden]{display:none}
+
+/* ===== Explore grid — Space parity (2026-12-16) =====
+   2 columns on phone like the Space screenshot, 4 on desktop.
+   Title orange (sans bold), description soft white, Open/Resume orange
+   with teal arrow, icons teal. Phone: opaque list-card, no per-card blur. */
+.explore-grid{grid-template-columns:1fr 1fr}
+@media(min-width:1024px){.explore-grid{grid-template-columns:repeat(4,1fr)}}
+.explore-card{min-height:190px;padding:20px;gap:12px;border-radius:24px}
+.explore-card .icon-tile{width:52px;height:52px;border-radius:16px}
+.explore-t{font-family:var(--sans);font-weight:800;font-size:21px;
+  color:var(--orange);line-height:1.22;letter-spacing:-.01em}
+.explore-s{color:rgba(247,250,248,.88);font-size:15px;line-height:1.5;flex:1}
+.explore-open{color:var(--orange);font-weight:800;font-size:15px}
+.explore-open svg.ic{stroke:var(--teal);width:17px;height:17px}
+@media(max-width:400px){.explore-card{padding:16px;min-height:176px}
+  .explore-t{font-size:19px}.explore-s{font-size:14px}}

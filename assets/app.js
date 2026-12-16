@@ -191,7 +191,10 @@ var ICONS={
  copy:'<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
  file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/>',
  list:'<path d="M8 6h13M8 12h13M8 18h13"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/>',
- flame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'
+ flame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+ map:'<path d="M14.1 5.6 9 3 3.7 5.3a1 1 0 0 0-.7 1v12.4a.5.5 0 0 0 .7.5L9 17l6 2.7 5.3-2.3a1 1 0 0 0 .7-1V4.3a.5.5 0 0 0-.7-.5z"/><path d="M9 3v14M15 6v14"/>',
+ bot:'<path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>',
+ history:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>'
 };
 function icon(n){if(n==="diagnostic")n="star";return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[n]||"")+"</svg>";}
 function speakBtn(word){return '<span class="speak-pair">'+
@@ -786,13 +789,25 @@ function homeView(){
   var how=[["lectures","Deep theory pehle","Har lecture standalone topic introduction se shuru — kya hai, kyun hai, kab use hota hai. Phir din ka slice, system aur WHY."],
     ["shield","Confusion Gate","Theory ke baad seedha sawal: koi confusion baaki hai? Clear ho to arena, warna pehle Any Doubt."],
     ["target","16-question arena","MCQ, fill-in, sentence builder, conversion — har ghalti error list mein, taake drill targeted ho."]];
-  var explore=[["lectures","Lectures","Full lectures open; aage ke din tayyar hote hi khulte hain."],
-    ["roadmap","Roadmap",""+totalDays()+"-day plan, 4 phases, har din ka naam."],
-    ["exam","Exam Prep","Goethe "+S.level+" official format — Hören, Schreiben, Sprechen."],
-    ["vocab","Vocab Vault","Flashcards + spaced repetition, audio ke saath."],
-    ["docs","Docs","Roadmap, timetable aur exam documents."],
-    ["dashboard","Dashboard","Streak, "+totalDays()+"-day calendar, error list."],
-    ["assistant","Assistant","Any Doubt — sawal poochho, confusion khatam."]];
+  /* Explore grid — exact Space section, level-aware (A2 65 / B1 80) */
+  var saved=S.resume||{},resumeLabel,resumeGo,resumeDayAttr="";
+  var viewLabels={home:"Home",roadmap:"Roadmap",lectures:"Lectures",exam:"Exam Preparation",
+    vocab:"Vocabulary Vault",docs:"Documents",dashboard:"Dashboard",assistant:"AI Assistant",
+    profile:"Profile",onboarding:"Schedule setup"};
+  if(saved.view==="lecture"&&saved.day){resumeLabel="Day "+saved.day+" \u2014 "+C.ROADMAP[saved.day-1];resumeGo="resume";}
+  else if(saved.view&&saved.view!=="home"&&saved.view!=="resume"&&viewLabels[saved.view]){
+    resumeLabel=viewLabels[saved.view];resumeGo="resume";}
+  else{resumeLabel="Day "+resumeDay+" \u2014 "+C.ROADMAP[resumeDay-1];
+    resumeGo="lecture";resumeDayAttr=' data-day="'+resumeDay+'"';}
+  var explore=[
+    ["lectures","lectures","Lectures \u2014 All "+totalDays(),"Poori lecture library","Open",""],
+    ["roadmap","map",totalDays()+"-Day Roadmap","Day 1 se Day "+totalDays()+" tak","Open",""],
+    ["exam","target","Exam Preparation","H\u00f6ren player \u00b7 Schreiben checker \u00b7 4 modules","Open",""],
+    ["vocab","vocab","Vocabulary Vault","Flashcards + spaced repetition + audio","Open",""],
+    ["docs","file","Documents","Roadmap, cheat sheets, phrase bank","Open",""],
+    ["dashboard","dashboard","Dashboard","Progress, errors, gap map","Open",""],
+    ["assistant","bot","AI Assistant","Continuous chat + Ask Muse","Open",""],
+    [resumeGo,"history","Start where you left",resumeLabel,"Resume",resumeDayAttr]];
   var next=[];for(var d=cur;d<Math.min(totalDays(),cur+3)+1;d++)next.push(d);
   app.innerHTML='<div class="view-enter">'+homeHeader()+
    '<section class="hero"><div class="rv rv-left">'+
@@ -840,16 +855,12 @@ function homeView(){
    '<div class="grid cols3">'+how.map(function(h,i){
      return '<section class="glass list-card feature-card jelly rv rv-cascade" style="animation-delay:'+(i*80)+'ms">'+
       '<span class="icon-tile">'+icon(h[0])+"</span><h3>"+h[1]+"</h3><p>"+h[2]+"</p></section>";}).join("")+"</div>"+
-   sectionTitle("Explore","Poora system ek nazar mein — jahan se chaho shuru karo.")+
-   '<div class="grid cols4">'+
+   sectionTitle("Explore","Poora system ek nazar mein \u2014 jahan se chaho shuru karo.")+
+   '<div class="grid explore-grid">'+
    explore.map(function(x,i){
-     return '<button type="button" class="glass list-card explore-card jelly rv rv-swing" style="animation-delay:'+Math.min(460,i*115)+'ms" data-go="'+x[0]+'">'+
-      '<span class="icon-tile">'+icon(x[0])+'</span><span class="explore-t">'+x[1]+
-      '</span><span class="explore-s">'+x[2]+'</span><span class="explore-open">Open '+icon("arrow")+"</span></button>";}).join("")+
-   '<button type="button" class="glass glass-strong list-card explore-card jelly rv rv-swing" style="animation-delay:460ms" data-go="lecture" data-day="'+resumeDay+'">'+
-     '<span class="icon-tile">'+icon("resume")+'</span><span class="explore-t">Next lecture</span>'+
-     '<span class="explore-s">Day '+resumeDay+" — "+esc(C.ROADMAP[resumeDay-1])+'</span>'+
-     '<span class="explore-open">Open '+icon("arrow")+"</span></button>"+
+     return '<button type="button" class="glass list-card explore-card jelly rv rv-swing" style="animation-delay:'+Math.min(460,i*65)+'ms" data-go="'+x[0]+'"'+x[5]+'>'+
+      '<span class="icon-tile">'+icon(x[1])+'</span><span class="explore-t">'+esc(x[2])+
+      '</span><span class="explore-s">'+esc(x[3])+'</span><span class="explore-open">'+x[4]+' '+icon("arrow")+"</span></button>";}).join("")+
    "</div>"+
    sectionTitle("Next Lectures","Aane wale din — tayyar raho.")+
    '<div class="grid cols4">'+next.map(function(d,i){
@@ -2247,7 +2258,11 @@ function go(view,day,push){
     if(r.view==="lecture"&&r.day){go("lecture",r.day,push);return;}
     go(r.view&&r.view!=="resume"?r.view:"home",null,push);return;}
   S.view=view;if(day)S.day=day;
-  if(view!=="lecture"){document.body.classList.remove("arena-active");saveResume(view,null);}
+  /* Home must not overwrite the saved position: Resume ("Start where you
+     left") points at the last meaningful place (lecture/exam/...), and
+     visiting Home to tap that card would otherwise erase it. */
+  if(view!=="lecture"){document.body.classList.remove("arena-active");
+    if(view!=="home")saveResume(view,null);}
   if(push!==false){
     try{history.pushState({view:view,day:S.day},"","#"+view+(view==="lecture"&&S.day?"/"+S.day:""));}catch(e){}
   }
