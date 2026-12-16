@@ -1,0 +1,7 @@
+# Supabase project config (used by the Supabase CLI; dashboard deploys
+# ignore this file — there, keep "Verify JWT" ON for the function).
+# The assistant function also verifies the user JWT itself, so anonymous
+# calls are rejected either way.
+
+[functions.assistant]
+verify_jwt = true
