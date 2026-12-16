@@ -1,4 +1,4 @@
-# B1 Mastermind — standalone multi-user app
+# Mastermind — standalone multi-level app (A2 + B1)
 
 Static web app (zero build). Supabase Auth + Postgres with RLS for per-user
 progress / streak / attempts / errors / vocab / resume. Design = Final v1
@@ -62,3 +62,18 @@ Auth against the real Supabase project works locally once
   `arena_progress` table (idempotent).
 - Hören player + Schreiben checker from the Muse-hosted version are not yet
   ported; Exam view currently shows official format + phrase banks.
+
+## Multi-level (2026-12-16)
+
+- After login, new users choose level A1/A2/B1/B2 (A2+B1 live, A1+B2
+  Coming Soon), then one-by-one onboarding (start date, target/duration,
+  daily minutes, days/week, rest day, goal) generates a personal dated
+  schedule shown in Roadmap; editable in Profile, level switcher there too.
+- A2 = Hamza's 65-day Master Roadmap; Days 1-5 full lectures, Day 6+
+  locked placeholders until authored (rolling rule). B1 = 80 days,
+  Days 2-8 full. Progress is separated per level in Supabase (`level`
+  column, default 'B1' for existing rows) — re-run `supabase/schema.sql`
+  for the multi-level migration; app falls back to localStorage profile
+  + level-less writes before that.
+- Existing B1 users keep B1 with 11 Dec 2026 → 28 Feb 2027 schedule,
+  no forced onboarding.
