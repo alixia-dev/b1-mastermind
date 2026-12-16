@@ -52,10 +52,48 @@ python3 -m http.server 8000
 Auth against the real Supabase project works locally once
 `http://localhost:8000/**` is in Redirect URLs; data needs step 1 done.
 
-## Pending / next
+## Live AI assistant (all users, no Muse needed)
 
-- Gemini assistant: currently Ask-Muse copy placeholder. Wire via a Supabase
-  Edge Function holding the Gemini key server-side; never ship the key.
+The in-app Assistant / Any Doubt calls the Supabase Edge Function
+`assistant` (`supabase/functions/assistant/index.ts`) via
+`supabase.functions.invoke`. The function verifies the learner's JWT
+(anonymous calls rejected), reads `GEMINI_API_KEY` from Supabase
+secrets, and calls Gemini (`gemini-3.1-flash-lite` first,
+`gemini-3.5-flash` fallback) with the ELI5 system prompt, level +
+day/title context, and the last 2 exchanges. Basic per-user rate limit
+30/hour (in-memory, best-effort). If the live call fails for any
+reason, the app answers with the built-in ELI5 fallback + a note.
+"Ask Muse (optional)" remains as a copy-to-clipboard extra; nobody
+needs Muse for the assistant to work.
+
+**One-time setup (required before live answers work):**
+
+Option A — Supabase Dashboard (no CLI):
+1. Dashboard → project `b1-mastermind` → **Edge Functions** → Deploy a
+   new function → name it exactly `assistant` → paste the contents of
+   `supabase/functions/assistant/index.ts` → Deploy. Keep **Verify JWT**
+   ON (the function also verifies the user itself).
+2. Edge Functions → **Secrets** (or Project Settings → Edge Functions
+   → Secrets) → add secret: name `GEMINI_API_KEY`, value = the Gemini
+   API key (from Google AI Studio). Save. The key goes ONLY here —
+   never in the repo, frontend, or APK.
+3. Test: log in to https://b1-mastermind.vercel.app → Assistant → ask
+   a question → live ELI5 answer with no "unavailable" note. Function
+   logs: Edge Functions → `assistant` → Logs.
+
+Option B — Supabase CLI (from this folder):
+```bash
+supabase link --project-ref goiedamkziqcjavwrjom
+supabase secrets set GEMINI_API_KEY=<paste-key-here>
+supabase functions deploy assistant
+```
+(`supabase/config.toml` already sets `verify_jwt = true`.)
+
+Until the function + secret exist, the app still works — assistant
+answers come from the built-in ELI5 fallback with an "unavailable"
+note. CORS allows `https://b1-mastermind.vercel.app` + localhost:8000.
+
+## Pending / next
 - Author remaining lectures from Day 9 (deep theory + 10 vocab + 16 arena
   per day) into `assets/content.js` `AUTHORED` map; keep the next day ready
   before it is needed. Re-run `supabase/schema.sql` once to add the
