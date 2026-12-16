@@ -1691,7 +1691,7 @@ var askThread=[];
 var askCache={}; /* exact-repeat answers (live successes only) */
 var askBusy=false;
 function askBoxHTML(idPrefix){
-  return '<p style="margin:0 0 12px"><span class="chip" data-active="true">'+icon("assistant")+
+  return '<p style="margin:0 0 12px"><span class="chip ask-context" data-active="true">'+icon("assistant")+
    (S.day&&S.view==="lecture"?"Day "+S.day+" — "+esc(C.ROADMAP[S.day-1]):"General Goethe "+S.level+"")+"</span></p>"+
    '<div class="ask-thread" id="'+idPrefix+'Thread">'+
    (askThread.length?askThread.map(function(m){

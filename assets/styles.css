@@ -1108,3 +1108,24 @@ input[type="date"]{background:rgba(10,16,24,.55);color:var(--text);border:1px so
 .lec-card .lc-status.locked{color:var(--orange)}
 .tl-item.locked .tl-node{border-style:dashed;border-color:rgba(255,122,24,.6);color:var(--orange)}
 .cal i.locked{opacity:.45;border:1px dashed rgba(255,122,24,.55)}
+
+/* ===== Fix 2026-12-16: giant teal orb in Any Doubt sheet =====
+   Cause: svg.ic had NO default width/height; only contextual rules
+   (.btn svg.ic, .icon-tile svg.ic, ...) sized icons. The assistant
+   context chip (.chip > svg.ic) had no such rule, so the SVG fell
+   back to its huge intrinsic size and stretched the teal
+   [data-active] pill (border-radius:999px) into a giant orb that
+   covered the "General Goethe A2" text. Same latent bug on the
+   lecture "Completed" chip (check icon). Fix: sane default icon
+   size everywhere + explicit chip sizing; contextual rules with
+   higher specificity still win where they exist. */
+svg.ic{width:20px;height:20px;flex:none}
+.chip{max-width:100%;box-sizing:border-box}
+.chip svg.ic{width:17px;height:17px;flex:none}
+.chip[data-active="true"] svg.ic{stroke:var(--on-accent);filter:none}
+/* Assistant / Any Doubt context chip: small readable pill, long
+   lecture titles wrap inside instead of blowing up the sheet. */
+.ask-context{border-radius:18px;line-height:1.35;text-align:left;
+  overflow-wrap:anywhere}
+.ask-context svg.ic{width:16px;height:16px}
+#doubtPanel .ask-thread,.ask-grid .ask-thread{min-width:0}
