@@ -165,3 +165,55 @@ alter table public.day_progress
   alter column arena_score type numeric(5,1);
 alter table public.day_progress
   add column if not exists arena_detail jsonb;
+
+-- ---------- Multi-level migration (A2/B1, 2026-12-16) ----------
+-- Existing rows default to B1 so Hamza's B1 progress stays intact.
+alter table public.profiles add column if not exists level text
+  check (level in ('A1','A2','B1','B2'));
+alter table public.profiles add column if not exists schedule jsonb;
+
+alter table public.day_progress add column if not exists level text not null default 'B1'
+  check (level in ('A1','A2','B1','B2'));
+alter table public.attempts add column if not exists level text not null default 'B1'
+  check (level in ('A1','A2','B1','B2'));
+alter table public.error_list add column if not exists level text not null default 'B1'
+  check (level in ('A1','A2','B1','B2'));
+alter table public.vocab_marks add column if not exists level text not null default 'B1'
+  check (level in ('A1','A2','B1','B2'));
+alter table public.arena_progress add column if not exists level text not null default 'B1'
+  check (level in ('A1','A2','B1','B2'));
+alter table public.resume_state add column if not exists level text not null default 'B1'
+  check (level in ('A1','A2','B1','B2'));
+
+-- day range now covers A2 (65) and B1 (80)
+alter table public.day_progress drop constraint if exists day_progress_day_check;
+alter table public.day_progress add constraint day_progress_day_check check (day between 1 and 80);
+alter table public.vocab_marks drop constraint if exists vocab_marks_day_check;
+alter table public.vocab_marks add constraint vocab_marks_day_check check (day between 1 and 80);
+alter table public.arena_progress drop constraint if exists arena_progress_day_check;
+alter table public.arena_progress add constraint arena_progress_day_check check (day between 1 and 80);
+
+-- primary keys become level-aware (idempotent via do-block)
+do $$
+begin
+  if exists (select 1 from pg_constraint where conname='day_progress_pkey'
+             and pg_get_constraintdef(oid) not like '%level%') then
+    alter table public.day_progress drop constraint day_progress_pkey;
+    alter table public.day_progress add primary key (user_id, level, day);
+  end if;
+  if exists (select 1 from pg_constraint where conname='vocab_marks_pkey'
+             and pg_get_constraintdef(oid) not like '%level%') then
+    alter table public.vocab_marks drop constraint vocab_marks_pkey;
+    alter table public.vocab_marks add primary key (user_id, level, day, word);
+  end if;
+  if exists (select 1 from pg_constraint where conname='arena_progress_pkey'
+             and pg_get_constraintdef(oid) not like '%level%') then
+    alter table public.arena_progress drop constraint arena_progress_pkey;
+    alter table public.arena_progress add primary key (user_id, level, day);
+  end if;
+end $$;
+
+create index if not exists attempts_user_level_day_idx
+  on public.attempts (user_id, level, day, created_at desc);
+create index if not exists error_list_user_level_idx
+  on public.error_list (user_id, level, resolved, created_at desc);
