@@ -12,7 +12,7 @@ try{ sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY); }catch(e){ sb=n
 var S={user:null,profile:null,progress:{},attempts:[],errors:[],vocab:{},activity:{},
   resume:{view:"home",day:null},view:"home",day:null,loaded:false,dbError:null,arenaProgress:{},
   level:"B1",schedule:null,schedules:{},needsOnboarding:false,
-  raw:{progress:[],attempts:[],errors:[],vocab:[],arena:[]}};
+  raw:{progress:[],attempts:[],errors:[],vocab:[],arena:[],activity:[],resume:[]}};
 function totalDays(){return C.ROADMAP.length;}
 function levelTitle(){return S.level+" Mastermind";}
 function rowLevel(r){return (r&&r.level)||"B1";}
@@ -27,6 +27,12 @@ function applyLevel(level){
     .forEach(function(r){S.vocab[r.day+"|"+r.word]=r;});
   S.arenaProgress={};S.raw.arena.filter(function(r){return rowLevel(r)===S.level;})
     .forEach(function(r){S.arenaProgress[r.day]=r;});
+  /* streak + resume are per user AND per level: A2 activity never counts
+     toward B1 streak (and vice versa); legacy rows without level = B1. */
+  S.activity={};(S.raw.activity||[]).filter(function(r){return rowLevel(r)===S.level;})
+    .forEach(function(r){S.activity[r.activity_date]=true;});
+  var rr=(S.raw.resume||[]).filter(function(r){return rowLevel(r)===S.level;})[0];
+  S.resume=rr?{view:rr.view||"home",day:rr.day||null}:{view:"home",day:null};
   document.title=levelTitle()+" — Mission Far from Home";
 }
 function isoDate(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
@@ -41,6 +47,7 @@ function genSchedule(level,opts){
   var dates=[],d=parseISO(opts.startDate||todayStr());
   while(dates.length<total){if(study.indexOf(d.getDay())>=0)dates.push(isoDate(d));d.setDate(d.getDate()+1);}
   var out=Object.assign({},opts,{level:level,totalDays:total,studyWeekdays:study,dates:dates,
+    earlyUnlocks:(opts.earlyUnlocks||[]).map(Number),
     finishDate:dates[dates.length-1]});
   if(opts.targetDate){
     var target=parseISO(opts.targetDate),finish=parseISO(out.finishDate);
@@ -77,6 +84,48 @@ function dayDate(day){
   if(!d){d=new Date(START);d.setDate(d.getDate()+(day-1));}
   return d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"});}
 function isTodayDay(day){return !!(S.schedule&&S.schedule.dates&&S.schedule.dates[day-1]===todayStr());}
+/* ---------- date-based lecture unlocking (per user + level schedule) ----------
+   Rule (Hamza, 2026-12-16): a lecture unlocks on ITS date in the learner's
+   own selected schedule. Today/past = open (falling behind never re-locks:
+   past-due lectures stay open for catch-up and the schedule does NOT shift
+   on its own — reschedule is a Profile choice). Future = locked, unless
+   the day is already completed / in progress, or the learner explicitly
+   chose "unlock early" for that day (saved in their own schedule). */
+function scheduledISO(day){return (S.schedule&&S.schedule.dates)?(S.schedule.dates[day-1]||null):null;}
+function earlyUnlocked(day){return !!(S.schedule&&Array.isArray(S.schedule.earlyUnlocks)&&
+  S.schedule.earlyUnlocks.indexOf(+day)>=0);}
+function dayInProgress(day){
+  if(S.progress[day])return true; /* completed or in_progress row */
+  if(S.arenaProgress&&S.arenaProgress[day])return true;
+  try{if(savedArena(day))return true;}catch(e){}
+  return S.attempts.some(function(a){return a.day===day;});}
+function isDateLocked(day){
+  var iso=scheduledISO(day);
+  if(!iso)return false;                 /* no schedule date: do not lock */
+  if(iso<=todayStr())return false;      /* today or past-due catch-up */
+  if(earlyUnlocked(day))return false;   /* learner chose to study ahead */
+  if(dayInProgress(day))return false;   /* already started: always open */
+  return true;}
+function unlockLabel(day){return "Unlocks on "+dayDate(day);}
+function overdueDays(){var t=todayStr(),n=0;
+  for(var d=1;d<=totalDays();d++){var iso=scheduledISO(d);
+    if(iso&&iso<t&&!(S.progress[d]&&S.progress[d].status==="completed"))n++;}
+  return n;}
+async function unlockEarly(day){
+  if(!S.schedule){S.schedule=defaultSchedule(S.level);S.schedules[S.level]=S.schedule;}
+  if(!Array.isArray(S.schedule.earlyUnlocks))S.schedule.earlyUnlocks=[];
+  if(S.schedule.earlyUnlocks.indexOf(+day)<0)S.schedule.earlyUnlocks.push(+day);
+  S.schedules[S.level]=S.schedule;
+  await saveProfileLevel(); /* profiles.schedule jsonb + local, keyed to this user */
+  toast("Day "+day+" early unlock ho gaya — study ahead, apni pace par.");
+  lectureView(+day);}
+function bindEarlyUnlock(root){
+  (root||app).querySelectorAll("[data-early-unlock]").forEach(function(b){
+    b.onclick=function(){var day=+b.dataset.earlyUnlock;
+      if(confirm("Day "+day+" schedule mein "+dayDate(day)+" ko unlock hona tha.\n\n"+
+        "Kya tum is lecture ko early unlock karke aage parhna chahte ho? "+
+        "Tumhari progress aur streak tumhare apne "+S.level+" schedule ke hisaab se hi update hogi."))
+        unlockEarly(day);};});}
 function phaseOf(day){for(var i=0;i<C.PHASES.length;i++){if(day>=C.PHASES[i].from&&day<=C.PHASES[i].to)return C.PHASES[i];}return C.PHASES[0];}
 function todayStr(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function toast(msg){var t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");
@@ -311,8 +360,15 @@ async function dbRetry(fn){var r=await fn();
   if(r&&r.error){await new Promise(function(res){setTimeout(res,900);});r=await fn();}
   if(r&&r.error)dbFail(r.error);else if(S.dbError&&!r.error){S.dbError=null;syncToastShown=false;}
   return r;}
+function clearUserState(){
+  /* Nothing from the previous account may leak into the next one on this
+     device: raw rows, schedules, streak, resume and in-memory threads. */
+  S.profile=null;S.progress={};S.attempts=[];S.errors=[];S.vocab={};S.activity={};
+  S.arenaProgress={};S.schedule=null;S.schedules={};S.resume={view:"home",day:null};
+  S.raw={progress:[],attempts:[],errors:[],vocab:[],arena:[],activity:[],resume:[]};
+  S.dbError=null;S.day=null;gateState={};askThread=[];arena=null;OB=null;}
 async function loadUserData(){
-  S.progress={};S.attempts=[];S.errors=[];S.vocab={};S.activity={};S.dbError=null;S.arenaProgress={};
+  clearUserState();
   if(!sb||!S.user)return;
   try{
     var uid=S.user.id;
@@ -323,7 +379,7 @@ async function loadUserData(){
       sb.from("error_list").select("*").eq("user_id",uid).eq("resolved",false).order("created_at",{ascending:false}).limit(100),
       sb.from("vocab_marks").select("*").eq("user_id",uid),
       sb.from("activity_days").select("*").eq("user_id",uid),
-      sb.from("resume_state").select("*").eq("user_id",uid).maybeSingle()
+      sb.from("resume_state").select("*").eq("user_id",uid)
     ]);};
     var r=await fetchAll();
     if(r.some(function(x){return x.error;})){
@@ -332,8 +388,8 @@ async function loadUserData(){
     S.profile=r[0].data;
     S.raw.progress=r[1].data||[];S.raw.attempts=r[2].data||[];
     S.raw.errors=r[3].data||[];S.raw.vocab=r[4].data||[];
-    r[5].data.forEach(function(a){S.activity[a.activity_date]=true;});
-    if(r[6].data)S.resume=r[6].data;
+    S.raw.activity=r[5].data||[];   /* own rows only (user_id filter + RLS) */
+    S.raw.resume=r[6].data||[];     /* one row per level after migration */
     try{var ap=await sb.from("arena_progress").select("*").eq("user_id",uid);
       if(ap&&!ap.error&&ap.data)S.raw.arena=ap.data;
     }catch(e){/* arena_progress table not migrated yet: localStorage backup carries resume */}
@@ -354,19 +410,30 @@ async function loadUserData(){
     }else{
       applyLevel("B1");S.needsOnboarding=true;
     }
-    await markActivity();
+    if(!S.needsOnboarding)await markActivity();
   }catch(e){dbFail(e);}
   S.loaded=true;
 }
 async function markActivity(){
   var t=todayStr();if(S.activity[t]||!sb||!S.user)return;S.activity[t]=true;
-  await dbRetry(function(){return sb.from("activity_days").upsert({user_id:S.user.id,activity_date:t});});
+  if(!S.raw.activity.some(function(r){return rowLevel(r)===S.level&&r.activity_date===t;}))
+    S.raw.activity.push({user_id:S.user.id,level:S.level,activity_date:t});
+  var r=await sb.from("activity_days").upsert(
+    {user_id:S.user.id,level:S.level,activity_date:t});
+  if(r&&r.error) /* pre-migration schema: legacy row (defaults to B1 later) */
+    await sb.from("activity_days").upsert({user_id:S.user.id,activity_date:t});
 }
 async function saveResume(view,day){
+  if(S.needsOnboarding)return;
   S.resume={view:view,day:day||null};
+  S.raw.resume=(S.raw.resume||[]).filter(function(r){return rowLevel(r)!==S.level;});
+  S.raw.resume.push({user_id:S.user?S.user.id:null,level:S.level,view:view,day:day||null});
   if(!sb||!S.user)return;
-  await dbRetry(function(){return sb.from("resume_state").upsert({user_id:S.user.id,view:view,day:day||null,
-    scroll_y:Math.round(scrollY),updated_at:new Date().toISOString()});});
+  var row={user_id:S.user.id,level:S.level,view:view,day:day||null,
+    scroll_y:Math.round(scrollY),updated_at:new Date().toISOString()};
+  var r=await sb.from("resume_state").upsert(row);
+  if(r&&r.error){var copy=Object.assign({},row);delete copy.level;
+    await sb.from("resume_state").upsert(copy);} /* pre-migration fallback */
 }
 async function dbWrite(table,row,op){
   if(!sb||!S.user)return null;
@@ -624,7 +691,7 @@ function authView(){
   };
   afterRender();
 }
-async function logout(){if(sb)await sb.auth.signOut();S.user=null;S.profile=null;S.loaded=false;
+async function logout(){if(sb)await sb.auth.signOut();S.user=null;clearUserState();S.loaded=false;
   document.body.classList.remove("arena-active");render();}
 
 /* ---------- home ---------- */
@@ -652,8 +719,9 @@ function missionCard(){
    '<span class="mission-stage" style="animation-delay:1.34s"><span>Open errors</span><b data-count="'+S.errors.length+'">0</b></span></span>'+
    '<span class="progress mission-stage" style="display:block;animation-delay:1.3s"><i style="width:'+pct+'%"></i></span>'+
    '<span class="board-row mission-stage" style="display:flex;animation-delay:1.45s">'+
-   '<span class="bl">Next lecture — Day '+resumeDay+"</span>"+
-   '<span class="board">Board '+icon("arrow")+"</span></span>"+
+   '<span class="bl">'+(isDateLocked(resumeDay)?"Day "+resumeDay+" · "+unlockLabel(resumeDay)
+     :"Next lecture — Day "+resumeDay)+"</span>"+
+   '<span class="board">'+(isDateLocked(resumeDay)?"View":"Board")+' '+icon("arrow")+"</span></span>"+
    "</span></button></div>";
 }
 function homeHeader(){
@@ -694,10 +762,14 @@ function homeView(){
    '<span class="briefing-pill">✨ Goethe-Zertifikat "+S.level+" · "+totalDays()+" days · '+dayDate(1)+" → "+dayDate(totalDays())+"</span>"+
    "<h1>Mission<span class='l2'>Far from Home</span></h1>"+
    '<p class="hero-tag">kein Fluff, nur Fortschritt —</p>'+
-   '<p class="lede">'+totalDays()+' din, ek system: deep theory, Confusion Gate, 16-question arena. Aaj <strong style="color:var(--teal)">Day '+cur+' — '+esc(C.ROADMAP[cur-1])+
-   "</strong> hai — roz ek qadam Deutschland ki taraf.</p>"+
+   '<p class="lede">'+totalDays()+' din, ek system: deep theory, Confusion Gate, 16-question arena. '+
+   (isDateLocked(cur)?'Tumhara next lecture <strong style="color:var(--teal)">Day '+cur+' — '+esc(C.ROADMAP[cur-1])+
+     "</strong> tumhare schedule par <strong>"+dayDate(cur)+"</strong> ko unlock hoga."
+     :'Aaj <strong style="color:var(--teal)">Day '+cur+' — '+esc(C.ROADMAP[cur-1])+
+     "</strong> hai — roz ek qadam Deutschland ki taraf.")+"</p>"+
    '<div class="hero-ctas"><button class="btn btn-cta" data-go="lecture" data-day="'+resumeDay+'">'+
-     icon("resume")+"Continue Day "+resumeDay+"</button>"+
+     icon("resume")+(isDateLocked(resumeDay)?"Day "+resumeDay+" · "+unlockLabel(resumeDay)
+       :"Continue Day "+resumeDay)+"</button>"+
    '<button class="btn btn-ghost" data-go="roadmap">The '+totalDays()+'-day journey '+icon("arrow")+"</button></div>"+
    '<div class="stat-pills">'+
    '<span class="stat-pill">'+icon("target")+"<b>"+arenaAttempts().length+"</b> exercise attempts</span>"+
@@ -712,13 +784,18 @@ function homeView(){
    '<circle class="ring-bg" cx="72" cy="72" r="52"/>'+
    '<circle class="ring-fg" cx="72" cy="72" r="52" stroke-dasharray="'+circ+'" stroke-dashoffset="'+(circ*(1-done/totalDays()))+'"/></svg>'+
    '<div class="ring-centre"><b data-count="'+pct+'" data-suffix="%">0%</b><span>'+done+'/"+totalDays()+" days</span></div></div>'+
-   '<div class="continue-main"><div class="eyebrow">Next incomplete day</div>'+
+   '<div class="continue-main"><div class="eyebrow">'+
+   (isDateLocked(resumeDay)?"Scheduled next lecture":"Next incomplete day")+'</div>'+
    '<h2 style="margin:4px 0">Day '+resumeDay+" — "+esc(C.ROADMAP[resumeDay-1])+"</h2>"+
    '<p style="color:var(--dim);margin:0 0 16px">'+dayDate(resumeDay)+" · "+esc(phaseOf(resumeDay).name)+
-   ". Theory open hai, gate clear karo, arena khelo.</p>"+
+   (isDateLocked(resumeDay)?". Ye lecture tumhare schedule par isi date ko unlock hoga — chaho to lecture page se early unlock kar sakte ho."
+     :". Theory open hai, gate clear karo, arena khelo.")+"</p>"+
    '<div style="display:flex;gap:10px;flex-wrap:wrap">'+
-   '<button class="btn btn-solid" data-go="lecture" data-day="'+resumeDay+'">Open lecture '+icon("arrow")+"</button>"+
-   '<button class="btn btn-ghost" data-go="lecture" data-day="1">Day 1 Diagnostic</button></div></div></section>'+
+   '<button class="btn btn-solid" data-go="lecture" data-day="'+resumeDay+'">'+
+   (isDateLocked(resumeDay)?"Unlock details":"Open lecture")+' '+icon("arrow")+"</button>"+
+   (S.level==="B1"?'<button class="btn btn-ghost" data-go="lecture" data-day="1">Day 1 Diagnostic</button>'
+     :'<button class="btn btn-ghost" data-go="roadmap">Roadmap dekho</button>')+
+   '</div></div></section>'+
    '<div class="marquee rv rv-clip" aria-hidden="true"><div class="marquee-track">'+track+"</div></div>"+
    sectionTitle("Goethe "+S.level+" Exam","Chaar modules, har ek 60/100 alag. Koi compensation nahi — system isi hisaab se bana hai.")+
    '<div class="grid cols4">'+examCards+"</div>"+
@@ -745,7 +822,7 @@ function homeView(){
       '<span class="nc-s">'+dayDate(d)+'</span></span>'+
       '<span class="nc-day">Day '+d+" · "+esc(phaseOf(d).name)+(isDone?" · done ✓":"")+'</span>'+
       '<span class="nc-t" style="display:block">'+esc(C.ROADMAP[d-1])+"</span>"+
-      '<span class="explore-open">Lecture kholo '+icon("arrow")+"</span></button>";}).join("")+"</div>"+
+      '<span class="explore-open">'+(isDateLocked(d)?unlockLabel(d):"Lecture kholo")+' '+icon("arrow")+"</span></button>";}).join("")+"</div>"+
    sectionTitle("Four Phases","Bridge se exam tak — har phase ka apna kaam.")+
    '<div class="grid cols4">'+C.PHASES.map(function(p,i){
      var pd=0;for(var d=p.from;d<=p.to;d++)if(S.progress[d]&&S.progress[d].status==="completed")pd++;
@@ -782,21 +859,22 @@ function homeView(){
 /* ---------- lectures ---------- */
 var lecPhase=0;
 function lecCard(day,i){
-  var p=S.progress[day],isDone=p&&p.status==="completed";
-  return '<button type="button" class="glass list-card lec-card jelly rv rv-row'+(isDone?" done":"")+
+  var p=S.progress[day],isDone=p&&p.status==="completed",locked=isDateLocked(day);
+  return '<button type="button" class="glass list-card lec-card jelly rv rv-row'+(isDone?" done":locked?" locked":"")+
    '" style="animation-delay:'+Math.min(520,(i%12)*65)+'ms" data-go="lecture" data-day="'+day+'">'+
-   '<span class="lc-top"><span class="icon-tile sm">'+icon(isDone?"check":"lectures")+"</span>"+
+   '<span class="lc-top"><span class="icon-tile sm">'+icon(isDone?"check":locked?"shield":"lectures")+"</span>"+
    '<span class="lc-date">'+dayDate(day)+"</span></span>"+
    '<span class="lc-eyebrow">Day '+day+" · Lecture</span>"+
    '<span class="lc-t">'+esc(C.ROADMAP[day-1])+"</span>"+
-   '<span class="lc-status'+(isDone?" done":"")+'">'+
+   '<span class="lc-status'+(isDone?" done":locked?" locked":"")+'">'+
    (isDone?icon("check")+"Completed"+(resultOf(day)?" · "+fmtMarks(resultOf(day).marks)+"/"+resultOf(day).total+" marks":"")
+      :locked?icon("shield")+unlockLabel(day)
       :((S.level==="B1"&&day===1)?"Start diagnostic":C.AUTHORED[day]?"Open full lecture":"Locked · tayyar ho raha hai"))+"</span></button>";
 }
 function lecturesView(){
   app.innerHTML='<div class="view-enter"><div class="eyebrow">Library · saare open</div>'+
    "<h1>Lectures — All "+totalDays()+"</h1>"+
-   '<p class="lede">Full deep lectures live hain jahan authored hain. Us se aage ke din locked hain — full lecture tayyar ho raha hai, ready hote hi khulega.</p>'+
+   '<p class="lede">Har lecture tumhare apne schedule ki date par unlock hota hai. Past-due lectures catch-up ke liye open rehte hain; future lecture chaho to us ke page se early unlock kar sakte ho.</p>'+
    '<div class="search-pill">'+icon("search")+
    '<input id="lecSearch" type="text" placeholder="Lecture search karo… (maslan Passiv)" aria-label="Search lectures" /></div>'+
    '<div class="phase-chips" id="phaseChips">'+
@@ -836,20 +914,23 @@ function roadmapView(){
    '. Har module 60/100 alag chahiye.</p>'+
    (S.schedule&&S.schedule.paceWarning?'<p class="cue-box"><strong>Pace warning:</strong> '+
      esc(S.schedule.paceWarning)+'</p>':"")+
+   (overdueDays()?'<p class="cue-box"><strong>Catch-up:</strong> '+overdueDays()+
+     ' lecture(s) apni date se peeche hain — wo open hain, schedule khud shift nahi hua. '+
+     'Chaho to <button type="button" class="btn btn-ghost" data-go="profile" style="min-height:40px">Profile se reschedule karo</button></p>':"")+
    '<div class="phase-chips">'+C.PHASES.map(function(p){
      return '<a class="chip" href="#phase-'+p.id+'" style="text-decoration:none">Phase '+p.id+" · "+p.range+"</a>";}).join("")+"</div>"+
    C.PHASES.map(function(p){
      var items="";
      for(var d=p.from;d<=p.to;d++){
        var pr=S.progress[d],isDone=pr&&pr.status==="completed";
-       items+='<div class="tl-item rv rv-row'+(isDone?" done":(d===cur||isTodayDay(d))?" current":"")+
+       items+='<div class="tl-item rv rv-row'+(isDone?" done":isDateLocked(d)?" locked":(d===cur||isTodayDay(d))?" current":"")+
         '" style="animation-delay:'+Math.min(520,((d-p.from)%12)*65)+'ms">'+
         '<span class="tl-node">'+(isDone?icon("check"):d)+"</span>"+
         '<button type="button" class="glass list-card lec-card jelly" data-sheet="'+d+'">'+
         '<span class="lc-eyebrow">Day '+d+" · "+dayDate(d)+"</span>"+
         '<span class="lc-t">'+esc(C.ROADMAP[d-1])+"</span>"+
-        '<span class="lc-status'+(isDone?" done":"")+'">'+
-        (isDone?"Completed":isTodayDay(d)?"Aaj ka din":d===cur?"Current — next lecture":"Tap for details")+"</span></button></div>";}
+        '<span class="lc-status'+(isDone?" done":isDateLocked(d)?" locked":"")+'">'+
+        (isDone?"Completed":isDateLocked(d)?unlockLabel(d):isTodayDay(d)?"Aaj ka din":d===cur?"Current — next lecture":"Tap for details")+"</span></button></div>";}
      var pd=0;for(var dd=p.from;dd<=p.to;dd++)if(S.progress[dd]&&S.progress[dd].status==="completed")pd++;
      return '<section class="phase-block" id="phase-'+p.id+'"><span class="phase-ghost">'+p.id+"</span>"+
       sectionTitle("Phase "+p.id+" — "+p.name,p.range+" · "+p.tagline+" · "+pd+"/"+(p.to-p.from+1)+" done")+
@@ -857,10 +938,11 @@ function roadmapView(){
       '<div class="timeline">'+items+'</div><div id="sheet-'+p.id+'"></div></section>';}).join("")+"</div>";
   app.querySelectorAll("[data-sheet]").forEach(function(b){
     b.onclick=function(){openSheet(+b.dataset.sheet);};});
-  afterRender();
+  bindGo(app);afterRender();
 }
 function openSheet(day){
-  var parent=C.PARENTS[day],p=S.progress[day],isDone=p&&p.status==="completed";
+  var parent=C.PARENTS[day],p=S.progress[day],isDone=p&&p.status==="completed",
+      locked=isDateLocked(day);
   document.querySelectorAll("[id^=sheet-]").forEach(function(x){x.innerHTML="";});
   var root=document.getElementById("sheet-"+phaseOf(day).id);if(!root)return;
   root.innerHTML='<section class="glass glass-strong sheet-in" style="margin-top:18px" aria-label="Day '+day+' details">'+
@@ -869,19 +951,22 @@ function openSheet(day){
    "<h2 style='margin:4px 0'>"+esc(C.ROADMAP[day-1])+"</h2></div>"+
    '<button type="button" class="speak" id="sheetClose" aria-label="Close">'+icon("x")+"</button></div>"+
    "<p><strong>"+esc(parent.name)+":</strong> "+esc(parent.intro)+"</p>"+
-   '<p class="cue-box"><strong>Cue:</strong> '+esc(parent.cue)+"</p>"+
+   (locked?"":'<p class="cue-box"><strong>Cue:</strong> '+esc(parent.cue)+"</p>")+
    '<p style="color:var(--dim)">'+(isDone?"✓ Completed"+(resultOf(day)?" · "+fmtMarks(resultOf(day).marks)+"/"+resultOf(day).total+" marks":"")
+     :locked?"🔒 "+unlockLabel(day)+" — tumhare apne "+S.level+" schedule ke hisaab se. Theory, vocab aur arena us date par khulenge."
      :(C.AUTHORED[day]?"Full deep theory + 10 vocab + 16-question arena live hai."
        :"Full lecture tayyar ho raha hai — arena abhi locked hai."))+"</p>"+
    '<p style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">'+
-   '<button class="btn btn-solid" id="sheetOpen">Open lecture '+icon("arrow")+"</button>"+
+   '<button class="btn btn-solid" id="sheetOpen">'+(locked?"Unlock details":"Open lecture")+' '+icon("arrow")+"</button>"+
+   (locked&&(C.AUTHORED[day]||(S.level==="B1"&&day===1))
+     ?'<button class="btn btn-ghost" data-early-unlock="'+day+'">Unlock early — study ahead</button>':"")+
    '<button class="btn btn-ghost" id="sheetCancel">Band karo</button></p></section>';
   function close(){root.innerHTML="";}
   document.getElementById("sheetClose").onclick=close;
   document.getElementById("sheetCancel").onclick=close;
   document.getElementById("sheetOpen").onclick=function(){go("lecture",day);};
   root.scrollIntoView({behavior:REDUCED?"auto":"smooth",block:"nearest"});
-  bindJelly(root);
+  bindJelly(root);bindEarlyUnlock(root);
 }
 
 
@@ -930,8 +1015,33 @@ function lectureView(day){
    dayDate(day)+" · "+esc(phaseOf(day).name)+"</div>"+
    "<h1>"+esc(C.ROADMAP[day-1])+"</h1>"+
    (p&&p.status==="completed"?'<p><span class="chip" data-active="true">'+icon("check")+
-     "Completed"+(resultOf(day)?" · "+fmtMarks(resultOf(day).marks)+"/"+resultOf(day).total+" marks":"")+"</span></p>":"")+
-   sectionTitle("Deep Theory","Pehle parent topic, phir aaj ka slice — standalone, koi assumption nahi.")+
+     "Completed"+(resultOf(day)?" · "+fmtMarks(resultOf(day).marks)+"/"+resultOf(day).total+" marks":"")+"</span></p>":"");
+  if(isDateLocked(day)){
+    /* Future lecture in THIS learner's schedule: title + unlock date +
+       parent-topic preview only. No theory/vocab/arena/PDF until its date
+       (or an explicit early unlock by the learner). */
+    var canEarly=!!(auth||(S.level==="B1"&&day===1));
+    html+='<section class="glass gate rv rv-rise locked-lecture"><div class="eyebrow">Scheduled lecture</div>'+
+     '<h3>🔒 '+unlockLabel(day)+'</h3>'+
+     '<p style="color:var(--dim)">Ye lecture tumhare apne '+S.level+' schedule mein <strong>'+
+     dayDate(day)+'</strong> ko unlock hoga. Us date par deep theory, exactly 10 vocabulary words aur '+
+     '16-question arena khul jayenge. Tumhari progress aur streak tumhare schedule ke hisaab se hi update hoti hai.</p>'+
+     (canEarly?'<p style="display:flex;gap:10px;flex-wrap:wrap">'+
+       '<button class="btn btn-cta" data-early-unlock="'+day+'">Unlock early — study ahead</button>'+
+       '<button class="btn btn-ghost" data-go="lecture" data-day="'+currentDay()+'">Current day par wapas</button>'+
+       '<button class="btn btn-ghost" data-go="profile">Schedule / reschedule</button></p>'
+       :'<p style="color:var(--dim)">Is din ki full lecture abhi tayyar bhi ho rahi hai — date aane par ready lecture yahin khulega.</p>'+
+       '<p style="display:flex;gap:10px;flex-wrap:wrap">'+
+       '<button class="btn btn-solid" data-go="lecture" data-day="'+currentDay()+'">Current day par wapas</button>'+
+       '<button class="btn btn-ghost" data-go="profile">Schedule / reschedule</button></p>')+
+     '</section>'+
+     '<section class="glass theory-section rv rv-rise" style="margin-top:20px"><header class="theory-head">'+
+     '<span class="theory-num">0</span><span>'+
+     '<span class="theory-layer">Preview — topic introduction</span><h3>'+esc(parent.name)+' hai kya?</h3></span></header>'+
+     '<div class="theory-body"><p>'+esc(parent.intro)+'</p></div></section>';
+    app.innerHTML=html+"</div>";bindGo(app);bindEarlyUnlock(app);afterRender();return;
+  }
+  html+=sectionTitle("Deep Theory","Pehle parent topic, phir aaj ka slice — standalone, koi assumption nahi.")+
    (auth?'<p style="margin:-6px 0 16px"><button class="btn btn-ghost" id="theoryPdfTop">'+icon("download")+"Theory PDF</button></p>":"")+
    '<section class="glass theory-section rv rv-rise"><header class="theory-head">'+
    '<span class="theory-num">0</span><span>'+
@@ -978,6 +1088,7 @@ function lectureView(day){
   afterRender();
 }
 function printTheory(day){
+  if(isDateLocked(day)){toast(unlockLabel(day)+" — theory us date par khulegi.");return;}
   var auth=C.AUTHORED[day],parent=C.PARENTS[day];
   var w=window.open("","_blank");if(!w){toast("Popup allow karo PDF ke liye.");return;}
   w.document.write("<!doctype html><html><head><meta charset='utf-8'><title>Day "+day+" Theory</title>"+
@@ -993,6 +1104,7 @@ function printTheory(day){
   w.document.close();w.focus();setTimeout(function(){w.print();},350);
 }
 function renderGate(day){
+  if(isDateLocked(day))return;
   var box=document.getElementById("gateBox");if(!box)return;
   var saved=savedArena(day);
   var hasSaved=saved&&((saved.answers&&saved.answers.length)||saved.tries);
@@ -1022,6 +1134,7 @@ function renderGate(day){
 }
 function normAns(s){return String(s).trim().toLowerCase().replace(/\s+/g," ").replace(/[.!?]+$/,"");}
 function startArena(day){
+  if(isDateLocked(day)){toast(unlockLabel(day));return;}
   var perType={};
   C.AUTHORED[day].arena.forEach(function(q){
     perType[q.kind]=perType[q.kind]||{marks:0,total:0};perType[q.kind].total++;});
@@ -1449,9 +1562,9 @@ function dashboardView(){
   var done=completedCount(),cur=currentDay();
   var known=vocabKnownCount(),vocabTotal=vocabTotalCount();
   var cal="";for(var d=1;d<=totalDays();d++){
-    var isDone=S.progress[d]&&S.progress[d].status==="completed";
-    cal+='<i class="'+(isDone?"done":d===cur?"today":"")+'" title="Day '+d+" — "+esc(C.ROADMAP[d-1])+'">'+
-      (isDone?icon("check"):d)+"</i>";}
+    var isDone=S.progress[d]&&S.progress[d].status==="completed",locked=isDateLocked(d);
+    cal+='<i class="'+(isDone?"done":locked?"locked":isTodayDay(d)?"today":"")+'" title="Day '+d+" — "+esc(C.ROADMAP[d-1])+
+      (locked?" · "+unlockLabel(d):"")+'">'+(isDone?icon("check"):d)+"</i>";}
   var concepts={};
   S.errors.forEach(function(e){concepts[e.concept]=(concepts[e.concept]||0)+1;});
   var gaps=Object.keys(concepts).sort(function(a,b){return concepts[b]-concepts[a];}).slice(0,8);
@@ -1462,20 +1575,21 @@ function dashboardView(){
     ["vocab",known,"/"+vocabTotal,"Vocab known"],
     ["list",S.errors.length,"","Open errors"]];
   app.innerHTML='<div class="view-enter"><div class="eyebrow">Tumhari progress</div><h1>Dashboard</h1>'+
-   '<p style="color:var(--dim);margin:0 0 14px">Counting: Days completed mein Day 1 diagnostic bhi shamil hai; '+
+   '<p style="color:var(--dim);margin:0 0 14px">Ye dashboard sirf tumhari apni '+S.level+' progress hai — dusre user ya dusre level ki progress is mein shamil nahi. Counting: '+
+   (S.level==="B1"?'Days completed mein Day 1 diagnostic bhi shamil hai; ':'')+
    'Exercise attempts aur Accuracy sirf asal lecture arenas se hain (diagnostic aur retries count nahi); '+
    'Vocab known sirf completed lectures ke 10-word sets se hai.</p>'+
    '<div class="stat-grid">'+stats.map(function(s,i){
      return '<section class="glass list-card stat-card jelly rv rv-cascade" style="animation-delay:'+(i*80)+'ms">'+
       '<span class="icon-tile sm">'+icon(s[0])+'</span><div class="sc-v" style="margin-top:10px" data-count="'+s[1]+'" data-suffix="'+s[2]+'">0'+s[2]+
       '</div><div class="sc-l">'+s[3]+"</div></section>";}).join("")+"</div>"+
-   sectionTitle("80-Day Calendar","Teal tick = done. Orange ring = aaj ka din.")+
+   sectionTitle(totalDays()+"-Day Calendar","Teal tick = done. Orange ring = aaj ka din. Dhundla = schedule date par unlock hoga.")+
    '<section class="glass rv rv-rise"><div class="cal">'+cal+"</div>"+
    '<p style="display:flex;gap:16px;flex-wrap:wrap;color:var(--dim);font-size:13.5px;margin:14px 0 0">'+
    '<span><i class="legend-dot" style="background:var(--teal)"></i>Done</span>'+
    '<span><i class="legend-dot" style="border:2px solid var(--orange)"></i>Aaj</span>'+
-   '<span><i class="legend-dot" style="background:rgba(255,255,255,.12)"></i>Baaki</span></p></section>'+
-   sectionTitle("A2 Gap Map","Jis concept mein zyada errors, wahi sab se pehle drill.")+
+   '<span><i class="legend-dot" style="background:rgba(255,255,255,.12)"></i>Baaki / locked</span></p></section>'+
+   sectionTitle(S.level+" Gap Map","Jis concept mein zyada errors, wahi sab se pehle drill.")+
    '<section class="glass rv rv-rise">'+
    (gaps.length?gaps.map(function(g){
      return '<div class="gap-row"><strong style="min-width:min(220px,45%)">'+esc(g)+
@@ -1515,11 +1629,22 @@ function dashboardView(){
     document.getElementById("resetYes").onclick=async function(){
       this.disabled=true;this.textContent="Delete ho raha hai…";
       if(sb&&S.user){var uid=S.user.id;
-        for(var t of ["day_progress","attempts","error_list","vocab_marks","activity_days","resume_state"])
-          await dbRetry(function(){return sb.from(t).delete().eq("user_id",uid).eq("level",S.level);});
-        try{await sb.from("arena_progress").delete().eq("user_id",uid).eq("level",S.level);}catch(e){}}
-      for(var dd=1;dd<=totalDays();dd++){try{localStorage.removeItem(arenaKey(dd));}catch(e){}}
-      S.arenaProgress={};
+        /* delete ONLY this user + this level; other level stays untouched */
+        for(var t of ["day_progress","attempts","error_list","vocab_marks","activity_days","resume_state","arena_progress"]){
+          var dr=await sb.from(t).delete().eq("user_id",uid).eq("level",S.level);
+          if(dr&&dr.error&&window.console)console.warn("reset "+t,dr.error.message);}}
+      for(var dd=1;dd<=totalDays();dd++){try{localStorage.removeItem(arenaKey(dd));
+        localStorage.removeItem(resultKey(dd));}catch(e){}}
+      S.arenaProgress={};gateState={};
+      S.raw.progress=S.raw.progress.filter(function(r){return rowLevel(r)!==S.level;});
+      S.raw.attempts=S.raw.attempts.filter(function(r){return rowLevel(r)!==S.level;});
+      S.raw.errors=S.raw.errors.filter(function(r){return rowLevel(r)!==S.level;});
+      S.raw.vocab=S.raw.vocab.filter(function(r){return rowLevel(r)!==S.level;});
+      S.raw.arena=S.raw.arena.filter(function(r){return rowLevel(r)!==S.level;});
+      S.raw.activity=S.raw.activity.filter(function(r){return rowLevel(r)!==S.level;});
+      S.raw.resume=S.raw.resume.filter(function(r){return rowLevel(r)!==S.level;});
+      if(S.schedule){S.schedule.earlyUnlocks=[];S.schedules[S.level]=S.schedule;
+        await saveProfileLevel();}
       S.progress={};S.attempts=[];S.errors=[];S.vocab={};S.activity={};
       toast("Progress reset ho gayi — nayi shuruaat.");dashboardView();};};
   afterRender();
@@ -1666,7 +1791,8 @@ function startOnboarding(level,edit){
   OB={step:level?1:0,edit:!!edit,level:level||null,
     startDate:cur.startDate||todayStr(),targetDate:cur.targetDate||"",
     durationWeeks:cur.durationWeeks||"",dailyMinutes:cur.dailyMinutes||60,
-    daysPerWeek:cur.daysPerWeek||6,restDays:cur.restDays||[0],goal:cur.goal||"exam"};
+    daysPerWeek:cur.daysPerWeek||6,restDays:cur.restDays||[0],goal:cur.goal||"exam",
+    earlyUnlocks:cur.earlyUnlocks||[]};
   S.view="onboarding";render();
 }
 function obShell(title,sub,body){
@@ -1778,6 +1904,8 @@ function onboardingView(){
   obShell("Tumhara schedule tayyar hai",
     OB.level+" · "+sched.totalDays+" lectures · "+OB.daysPerWeek+" din/week · "+OB.dailyMinutes+" min roz",
     '<section class="glass glass-strong"><h2>'+dayDateFromISO(sched.dates[0])+" → "+dayDateFromISO(sched.finishDate)+'</h2>'+
+    '<p style="color:var(--dim)">Har lecture apni schedule date par unlock hoga — Day 1 <strong>'+
+    dayDateFromISO(sched.dates[0])+'</strong> ko. Past-due lectures catch-up ke liye open rahenge.</p>'+
     (OB.targetDate?'<p style="color:var(--dim)">Target: '+dayDateFromISO(OB.targetDate)+'</p>':"")+
     (sched.paceWarning?'<p class="cue-box"><strong>Pace warning:</strong> '+esc(sched.paceWarning)+'</p>'
       :'<p style="color:var(--teal)">Pace theek hai — isi rhythm se finish ho jayega.</p>')+
@@ -1790,9 +1918,13 @@ function onboardingView(){
   document.getElementById("obBack").onclick=function(){OB.step=6;onboardingView();};
   document.getElementById("obSave").onclick=async function(){
     this.disabled=true;this.textContent="Save ho raha hai…";
+    var prev=S.schedules[OB.level];
+    if(prev&&Array.isArray(prev.earlyUnlocks))
+      sched.earlyUnlocks=Array.from(new Set([].concat(sched.earlyUnlocks||[],prev.earlyUnlocks)));
     S.schedules[OB.level]=sched;applyLevel(OB.level);
-    S.needsOnboarding=false;await saveProfileLevel();
-    toast(OB.level+" schedule save ho gaya — Day 1 ready hai!");
+    S.needsOnboarding=false;await saveProfileLevel();await markActivity();
+    toast(OB.level+" schedule save ho gaya — Day 1 "+
+      (sched.dates[0]<=todayStr()?"ready hai!":dayDateFromISO(sched.dates[0])+" ko unlock hoga."));
     OB=null;go("home");};
 }
 function dayDateFromISO(x){return parseISO(x).toLocaleDateString("en-GB",
@@ -1811,11 +1943,16 @@ function profileView(){
      var soon=(l==="A1"||l==="B2");
      return '<button type="button" class="chip lvl-switch" data-lvl="'+l+'" data-active="'+(S.level===l)+'"'+
       (soon?' disabled aria-disabled="true" style="opacity:.55"':"")+'>'+l+(soon?" · Coming Soon":"")+'</button>';}).join("")+'</p>'+
-   '<h3>Schedule</h3><p style="color:var(--dim)">'+(S.schedule?
+   '<h3>Schedule — '+S.level+'</h3><p style="color:var(--dim)">'+(S.schedule?
      dayDate(1)+" → "+dayDate(totalDays())+" · "+S.schedule.daysPerWeek+" din/week · "+
      S.schedule.dailyMinutes+" min roz · goal: "+esc(S.schedule.goal||"exam"):"Schedule set nahi hai.")+'</p>'+
+   '<p style="color:var(--dim)">Har lecture tumhari schedule date par unlock hota hai. '+
+   (overdueDays()?overdueDays()+' lecture(s) past-due hain — wo catch-up ke liye open hain, schedule khud shift nahi hua; chaho to neeche se reschedule karo. '
+     :'Past-due lectures catch-up ke liye open rehte hain; schedule khud shift nahi hota. ')+
+   ((S.schedule&&S.schedule.earlyUnlocks&&S.schedule.earlyUnlocks.length)
+     ?'Early unlocked: Day '+S.schedule.earlyUnlocks.slice().sort(function(a,b){return a-b;}).join(", Day ")+'.':"")+'</p>'+
    '<p style="display:flex;gap:10px;flex-wrap:wrap">'+
-   '<button class="btn btn-ghost" id="schedEdit">Schedule edit karo</button>'+
+   '<button class="btn btn-ghost" id="schedEdit">Schedule edit / reschedule karo</button>'+
    '<button class="btn btn-solid" data-go="dashboard">Dashboard</button>'+
    '<button class="btn btn-cta" id="logoutBtn">'+icon("logout")+"Log out</button></p></section></div>";
   document.getElementById("logoutBtn").onclick=logout;
@@ -1824,7 +1961,7 @@ function profileView(){
     b.onclick=async function(){
       var lvl=b.dataset.lvl;if(lvl===S.level)return;
       if(!S.schedules[lvl]){startOnboarding(lvl,false);return;}
-      applyLevel(lvl);await saveProfileLevel();
+      applyLevel(lvl);await saveProfileLevel();await markActivity();
       toast(lvl+" par switch ho gaye — progress alag save hai.");go("home");};});
   bindGo(app);afterRender();
 }
@@ -2008,10 +2145,12 @@ async function boot(){
     var newUser=session?session.user:null;
     if(event==="SIGNED_IN"&&newUser&&(!S.user||S.user.id!==newUser.id)){
       S.user=newUser;S.loaded=false;render();await loadUserData();S.view="home";render();
-    }else if(event==="SIGNED_OUT"){S.user=null;S.loaded=false;render();}
+    }else if(event==="SIGNED_OUT"){S.user=null;clearUserState();S.loaded=false;render();}
     else if(newUser){S.user=newUser;}
   });
 }
-window.__mastermind={S:S,genSchedule:genSchedule,applyLevel:applyLevel,totalDays:totalDays};
+window.__mastermind={S:S,genSchedule:genSchedule,applyLevel:applyLevel,totalDays:totalDays,
+  isDateLocked:isDateLocked,unlockEarly:unlockEarly,scheduledISO:scheduledISO,
+  overdueDays:overdueDays,streak:streak,lectureView:lectureView,go:go};
 boot();
 })();
