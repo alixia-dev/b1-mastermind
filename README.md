@@ -77,3 +77,28 @@ Auth against the real Supabase project works locally once
   + level-less writes before that.
 - Existing B1 users keep B1 with 11 Dec 2026 → 28 Feb 2027 schedule,
   no forced onboarding.
+
+## Date-based unlocking + per-user isolation (2026-12-16)
+
+- Every lecture unlocks on **its date in the learner's own schedule**
+  (chosen at onboarding, stored per level in `profiles.schedule`).
+  Today/past = open; falling behind never re-locks — past-due lectures
+  stay open for catch-up and the schedule does not shift on its own
+  (reschedule is a Profile choice). Future lectures show title +
+  "Unlocks on <date>" + parent-topic preview only (no theory/vocab/
+  arena/PDF), unless already completed/in-progress, or the learner
+  explicitly taps **Unlock early — study ahead** (confirm dialog;
+  saved as `earlyUnlocks` in their own schedule). This applies to
+  everyone, Hamza's B1 included (Day 7 unlocks 17 Dec 2026 unless he
+  early-unlocks it).
+- Progress, attempts, errors, vocab, arena resume, streak
+  (`activity_days`) and resume state are all filtered/written by
+  **user_id + level** in the app and protected by own-rows RLS in
+  Supabase. An A2 learner's progress/streak/schedule is entirely
+  separate from Hamza's B1. Logout/user-switch clears all in-memory
+  state so nothing leaks between accounts on one device.
+- Deploy: re-run `supabase/schema.sql` (adds `activity_days.level`,
+  level-aware PKs for `activity_days`/`resume_state`) together with
+  the app upload. Before that migration the app falls back to legacy
+  writes for activity/resume and localStorage for schedule/early
+  unlocks.
