@@ -1048,3 +1048,51 @@ main{padding-bottom:192px}
 .marks-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:18px;text-align:left}
 @media(min-width:720px){.marks-grid{grid-template-columns:repeat(4,1fr)}}
 @media(min-width:900px){.stat-grid{grid-template-columns:repeat(3,1fr)}}
+
+/* ===== Port 2026-12-16: minimal-luxury arena, footer rules, Any Doubt ===== */
+/* Exercise UI: quiet eyebrow, slim progress, large focal question, spacious options */
+.arena-card{padding:clamp(22px,4vw,36px)}
+.arena-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.arena-eyebrow{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+.arena-marks{font-size:12.5px;padding:5px 12px;min-height:0}
+.arena-progress{height:4px;margin-top:14px}
+.arena-concept{margin-top:20px;font-size:12px;font-weight:700;letter-spacing:.12em;
+  text-transform:uppercase;color:rgba(199,211,223,.72)}
+.arena-q{font-size:clamp(23px,4.2vw,30px);font-weight:650;line-height:1.38;margin:10px 0 6px;color:#fff}
+.arena-card .opt-grid{gap:12px;margin-top:22px}
+.arena-card .opt{min-height:64px;padding:18px 20px;font-size:17px;border-radius:18px}
+.arena-actions{display:flex;gap:10px;align-items:center;margin-top:20px}
+.arena-actions .btn-solid{min-width:150px}
+.arena-reset{opacity:.75}
+.arena-card .ans-box{margin-top:20px}
+.arena-card .builder-built{margin-top:20px;font-size:21px}
+.arena-card .feedback{margin-top:20px}
+/* Mobile footer invisible throughout the exercise arena; visible in theory/home.
+   Desktop dock stays (mobile footer rule only). */
+body.arena-active #bottomnav{display:none!important}
+/* Footer liquid-glass blur: background behind nav/dock is frosted, never clear.
+   Desktop dock keeps Final v1 glass values (blur 12px, saturate 185%, brightness 1.04). */
+#bottomnav{background:rgba(10,16,22,.34);
+  -webkit-backdrop-filter:blur(24px) saturate(180%) brightness(1.05);
+  backdrop-filter:blur(24px) saturate(180%) brightness(1.05)}
+@media(min-width:1024px) and (pointer:fine){
+  #dock{background:rgba(10,17,23,.30);
+    -webkit-backdrop-filter:blur(12px) saturate(185%) brightness(1.04);
+    backdrop-filter:blur(12px) saturate(185%) brightness(1.04)}}
+/* Any Doubt: always visible (incl. typing), smaller mobile pill, draggable */
+#anyDoubt{z-index:65;touch-action:none;cursor:grab;
+  -webkit-backdrop-filter:blur(18px) saturate(180%) brightness(1.05);
+  backdrop-filter:blur(18px) saturate(180%) brightness(1.05)}
+#anyDoubt:active{cursor:grabbing}
+#doubtPanel{z-index:66}
+@media(max-width:1023px){
+  #anyDoubt{min-height:44px;padding:9px 14px 9px 11px;font-size:13.5px;gap:7px;
+    right:14px;bottom:calc(96px + env(safe-area-inset-bottom))}
+  #anyDoubt svg.ic{width:16px;height:16px}
+  #anyDoubt::after{width:6px;height:6px}}
+/* No tilt in lecture theory/exercise (JS guard + CSS belt-and-braces) */
+.theory-wrap .jelly,.theory-wrap .jelly:hover{transform:none!important}
+/* Locked Day 9+ placeholder */
+.locked-lecture{border-style:dashed;border-color:rgba(255,122,24,.55)}
+/* ELI5 assistant answers: line breaks preserved */
+.bubble{white-space:pre-line}
