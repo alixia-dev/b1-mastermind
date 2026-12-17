@@ -1444,3 +1444,113 @@ input[type=date]:focus{border-color:var(--teal);box-shadow:0 0 0 4px rgba(45,212
 .explore-open svg.ic{stroke:var(--teal);width:17px;height:17px}
 @media(max-width:400px){.explore-card{padding:16px;min-height:176px}
   .explore-t{font-size:19px}.explore-s{font-size:14px}}
+
+/* ===== Full-app ghost/overlap audit fix 2026-12-17 (Hamza video) =====
+   Root cause class: reading text sat in glass cards carrying inherited
+   text-shadow + desktop backdrop-filter (incl. SVG feDisplacementMap
+   "liquid" filters on glass-strong/jelly-live) + a hover light-pool
+   overlay, while reveal animations kept permanent will-change layers
+   and animated fractional translate/scale under the text. On scroll
+   that stack rasterises orange italic examples as an offset ghost.
+   Content itself is single-copy; this cascade makes paint single-layer
+   where text is read, and releases reveal layers everywhere else. */
+
+/* 1) Kill SVG displacement backdrop filters everywhere: they warp
+      whatever is behind the card (incl. text) = doubled/ghost edges. */
+.glass-strong,.jelly-live{
+  -webkit-backdrop-filter:blur(12px) saturate(185%) brightness(1.04);
+  backdrop-filter:blur(12px) saturate(185%) brightness(1.04)}
+@media(pointer:coarse){
+  .glass-strong,.jelly-live{-webkit-backdrop-filter:none;backdrop-filter:none}}
+
+/* 2) No inherited text-shadow on glass anywhere; keep it only on the
+      Mission photo name/sub where it sits over a photo. */
+.glass{text-shadow:none}
+.mission-name{text-shadow:0 2px 14px rgba(0,0,0,.7)}
+.mission-sub{text-shadow:0 2px 10px rgba(0,0,0,.8)}
+
+/* 3) Lecture theory = reading surface: opaque smoked card, no backdrop
+      sampling, no light-pool overlay, fade-only entrance, no transform
+      or blur animation on any theory element (incl. section title). */
+.theory-wrap.view-enter{animation:theoryFade .35s var(--house) both}
+@keyframes theoryFade{from{opacity:0}to{opacity:1}}
+.theory-wrap .glass{
+  background:#0d141d;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+  border-color:rgba(255,255,255,.30)}
+.theory-wrap .glass::after{display:none}
+.theory-wrap .rv{opacity:1;will-change:auto}
+.theory-wrap .rv.in{animation:theoryFade .4s var(--house) both}
+.theory-wrap .section-title h2 .w{opacity:1;filter:none;transform:none;animation:none}
+.theory-wrap .section-title.in .st-line{animation:none}
+.theory-body,.theory-body .de,.theory-head h3,.arena-q,.builder-built{
+  text-shadow:none;filter:none;overflow-wrap:break-word}
+.theory-head>span{min-width:0}
+.surface-rule .sr-v{overflow-wrap:break-word;min-width:0}
+
+/* 4) Reveal layers are one-shot everywhere: after entrance, animation
+      fill + will-change are released (JS adds .rv-done) so hover tilt
+      works and scrolling never repaints a stale composited copy. */
+.rv.rv-done{animation:none;opacity:1;will-change:auto}
+.section-title.rv-done h2 .w{animation:none;opacity:1;filter:none;transform:none}
+.mission.rv-done .mission-stage,.mission.rv-done .mission-name .ltr{
+  animation:none;opacity:1;transform:none}
+.jelly{will-change:auto}
+.jelly.jelly-live{will-change:transform}
+
+/* 5) Overflow/clipping guards, all screens */
+img,svg{max-width:100%}
+.grid>*,.ask-grid>*,.hero>*{min-width:0}
+h1,h2,h3,.lec-card .lc-t,.next-card .nc-t,.explore-t,.explore-s,
+.bubble,.feedback,.error-item,.phrase-item,.doc-card,.ob-level,
+.profile-group,.auth-wrap,.arena-concept{overflow-wrap:break-word}
+.de{overflow-wrap:break-word}
+.vocab-item{flex-wrap:wrap}
+.vocab-item>*{min-width:0}
+.vocab-item .m{overflow-wrap:anywhere}
+.phrase-item>span>span{min-width:0;overflow-wrap:break-word}
+.folien li>span{min-width:0;overflow-wrap:break-word}
+.gap-row{flex-wrap:wrap}
+.gap-row>strong:first-child{flex:1 1 180px;min-width:0!important;overflow-wrap:break-word}
+.gap-row .progress{flex:2 1 110px;min-width:90px}
+.cal{grid-template-columns:repeat(8,minmax(0,1fr))}
+@media(min-width:720px){.cal{grid-template-columns:repeat(10,minmax(0,1fr))}}
+.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:900px){.stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.flash{height:auto;min-height:288px}
+.flash-face{overflow-y:auto;overscroll-behavior:contain}
+.flash .word,.flash .mean,.flash .ex{overflow-wrap:anywhere;max-width:100%}
+.topbar-title{flex:1;min-width:0}
+.hero h1{font-size:clamp(44px,11vw,72px)}
+.auth-wrap h1{font-size:clamp(38px,10vw,56px)}
+.intro-name{font-size:clamp(40px,13vw,92px);overflow-wrap:anywhere}
+.intro-pass b{overflow-wrap:anywhere;color:var(--text)}
+.mission-name{font-size:clamp(28px,7vw,36px);overflow-wrap:anywhere}
+.mission-stats b{overflow-wrap:anywhere}
+.explore-card,.lec-card,.next-card,.doc-card{min-width:0}
+.search-pill svg.ic{z-index:2}
+.opt{overflow-wrap:break-word}
+.word-chips .chip{max-width:100%;overflow-wrap:anywhere;height:auto}
+.ask-thread{min-width:0}
+.bubble{overflow-wrap:anywhere}
+#doubtPanel{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
+#toast{z-index:95;overflow-wrap:break-word}
+
+/* 6) Decorative ghost numerals must never overlay card content */
+.phase-block{overflow:clip}
+.phase-ghost{z-index:0}
+.phase-card{overflow:hidden}
+.phase-card .ghost-num{z-index:0}
+.phase-card>*:not(.ghost-num){position:relative;z-index:1}
+
+/* 7) Intro identity swap (login load) must not replay the whole
+      boarding animation over itself */
+.intro-card.instant .intro-stage,.intro-card.instant .intro-name .ltr{
+  animation:none;opacity:1;transform:none}
+.intro-card.instant .intro-progress i{animation:none;width:100%}
+.intro-card.instant .intro-plane{animation:none;left:calc(100% - 34px)}
+
+/* 8) Dock/bottom-nav labels never wrap into two lines */
+#dock .navbtn span,#bottomnav .navbtn span{white-space:nowrap}
+#dock .navbtn{min-width:0}
+@media(max-width:400px){#bottomnav .navbtn{font-size:10.5px;padding:8px 2px}}

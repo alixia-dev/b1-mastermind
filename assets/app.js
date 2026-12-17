@@ -219,15 +219,22 @@ var BOTTOM=[["home","Home"],["roadmap","Roadmap"],["lectures","Lectures"],["voca
       var col=k===0?"45,212,191":(k===11?"255,122,24":"255,255,255");
       var a=k===0?.11:(k===11?.09:.06);
       dots.push({x:x,y:y,ox:x,oy:y,vx:0,vy:0,c:col,a:a});}}
-  build();addEventListener("resize",build);
+  build();addEventListener("resize",function(){build();if(!(FINE&&!REDUCED))drawStatic();});
+  function drawStatic(){
+    ctx.clearRect(0,0,W,H);
+    for(var i=0;i<dots.length;i++){var d=dots[i];
+      ctx.beginPath();ctx.arc(d.x,d.y,1.25,0,7);
+      ctx.fillStyle="rgba("+d.c+","+d.a+")";ctx.fill();}}
   if(FINE&&!REDUCED)addEventListener("pointermove",function(e){
     mx=e.clientX;my=e.clientY;tx=mx;ty=my;glow.style.opacity="1";
     gx=tx;gy=ty; /* 1:1, no magnetic lag */
     glow.style.transform="translate("+(gx-300)+"px,"+(gy-300)+"px)";
   },{passive:true});
+  if(!(FINE&&!REDUCED)){drawStatic();return;}
   (function loop(){
+    if(document.hidden){requestAnimationFrame(loop);return;}
     ctx.clearRect(0,0,W,H);
-    var live=FINE&&!REDUCED;
+    var live=true;
     for(var i=0;i<dots.length;i++){var d=dots[i],alpha=d.a;
       if(live){
         var dx=mx-d.ox,dy=my-d.oy,dist=Math.hypot(dx,dy);
@@ -274,9 +281,11 @@ function updateIntroIdentity(){
   if(!el||el.classList.contains("gone"))return;
   var id=introIdentity(),sig=JSON.stringify(id);
   if(el.dataset.identity===sig)return;
+  var wasPlaying=!!el.querySelector(".intro-card.play");
   el.dataset.identity=sig;el.innerHTML=introCardHTML(id);
   requestAnimationFrame(function(){requestAnimationFrame(function(){
-    var card=document.getElementById("introCard");if(card)card.classList.add("play");});});
+    var card=document.getElementById("introCard");
+    if(card){card.classList.add("play");if(wasPlaying)card.classList.add("instant");}});});
 }
 (function(){
   var el=document.getElementById("intro");
@@ -308,6 +317,27 @@ function updateIntroIdentity(){
 
 /* ---------- reveal / jelly / count-up / section titles ---------- */
 var revealIO=null;
+function finishReveal(el){
+  /* One-shot only: once the entrance animation ends, drop the composited
+     layer (will-change) so scrolling text can never ghost/double-paint. */
+  el.classList.add("rv-done");
+  el.style.willChange="auto";
+}
+function revealNow(el){
+  if(el.classList.contains("in"))return;
+  el.classList.add("in");
+  if(revealIO)revealIO.unobserve(el);
+  /* Lecture theory is reading material: no transform/filter entrance at
+     all (CSS fades it), so finish immediately and keep a single layer. */
+  if(REDUCED||el.closest(".theory-wrap")){finishReveal(el);return;}
+  el.addEventListener("animationend",function h(ev){
+    if(ev.target!==el)return;
+    el.removeEventListener("animationend",h);finishReveal(el);
+  });
+  /* Safety: if animationend never fires (hidden tab, interrupted paint),
+     still release the layer shortly after the longest reveal. */
+  setTimeout(function(){finishReveal(el);},1600);
+}
 function initReveals(root){
   if(window.__introActive){
     document.addEventListener("b1-intro-done",function h(){
@@ -315,15 +345,19 @@ function initReveals(root){
     return;}
   var els=(root||app).querySelectorAll(".rv:not(.in),.section-title:not(.in),.mission:not(.in)");
   if(REDUCED||!("IntersectionObserver" in window)){
-    els.forEach(function(el){el.classList.add("in");});return;}
+    els.forEach(revealNow);return;}
   if(!revealIO)revealIO=new IntersectionObserver(function(entries){
-    entries.forEach(function(en){if(en.isIntersecting){
-      en.target.classList.add("in");revealIO.unobserve(en.target);}});
+    entries.forEach(function(en){if(en.isIntersecting)revealNow(en.target);});
   },{rootMargin:"0px 0px -20% 0px"});
-  els.forEach(function(el){revealIO.observe(el);});
+  els.forEach(function(el){
+    /* Theory sections reveal instantly (fade via CSS), never on scroll:
+       a scroll-triggered transform under reading text is the ghost source. */
+    if(el.closest(".theory-wrap"))revealNow(el);
+    else revealIO.observe(el);
+  });
   setTimeout(function(){els.forEach(function(el){
     var r=el.getBoundingClientRect();
-    if(r.top<innerHeight*.8)el.classList.add("in");});},800);
+    if(r.top<innerHeight*.8)revealNow(el);});},800);
 }
 function rv(personality,i,cap,per){
   var delay=Math.min(cap==null?460:cap,(i||0)*(per==null?80:per));
@@ -340,7 +374,8 @@ function countUps(root){
     document.addEventListener("b1-intro-done",function h(){
       document.removeEventListener("b1-intro-done",h);countUps(root);});
     return;}
-  (root||app).querySelectorAll("[data-count]").forEach(function(el){
+  (root||app).querySelectorAll("[data-count]:not([data-counted])").forEach(function(el){
+    el.dataset.counted="1";
     var target=+el.dataset.count,suffix=el.dataset.suffix||"";
     if(REDUCED){el.textContent=target+suffix;return;}
     var t0=null;
@@ -1626,7 +1661,7 @@ function drawFlash(){
 /* ---------- docs ---------- */
 function docsView(){
   var rows=[["file",S.level+" Master Roadmap",totalDays()+" days, 4 phases — har din ka lecture naam ke saath.","roadmap"],
-    ["calendar","Daily Timetable","Day 1 = 11 Dec 2026 → Day 80 = 28 Feb 2027, tick-box routine.","roadmap"],
+    ["calendar","Daily Timetable","Day 1 = "+dayDate(1)+" → Day "+totalDays()+" = "+dayDate(totalDays())+", tumhare apne schedule ke hisaab se.","roadmap"],
     ["download","Lecture Theory PDFs","Har authored lecture se theory PDF download — lecture page par button hai.","lectures"],
     ["exam","Goethe "+S.level+" Format","Lesen 65m · Hören ~40m · Schreiben 60m · Sprechen ~15m, har module 60/100.","exam"],
     ["pen","Revision Notes","Apni handwritten revision notes ka saaf version — errors Dashboard par.","dashboard"],
@@ -1648,7 +1683,7 @@ function docsView(){
     catch(e){toast("Copy nahi hua — dobara try karo.");}};
   if(dd)dd.onclick=function(){var a=document.createElement("a");
     a.href=URL.createObjectURL(new Blob([roadmapText()],{type:"text/plain"}));
-    a.download="b1-mastermind-roadmap.txt";a.click();};
+    a.download=S.level.toLowerCase()+"-mastermind-roadmap.txt";a.click();};
   bindGo(app);afterRender();
 }
 
@@ -2132,7 +2167,12 @@ function setPanel(open){
   panel.classList.toggle("open",open);
   document.body.classList.toggle("panel-open",open);
 }
+var chromeSig="";
 function renderChrome(){
+  var sig=[S.user?S.user.id:"",S.level,S.view,S.day,streak(),completedCount(),
+    totalDays()].join("|");
+  if(S.user&&sig===chromeSig&&document.getElementById("dock").innerHTML)return;
+  chromeSig=sig;
   var dock=document.getElementById("dock"),bottom=document.getElementById("bottomnav"),
       doubt=document.getElementById("anyDoubt"),panel=document.getElementById("sidepanel"),
       ham=document.getElementById("hamburger");
@@ -2253,6 +2293,7 @@ function bindGo(root){
     b.onclick=function(ev){ev.stopPropagation();speak(b.dataset.speakSlow,true);};});
 }
 function go(view,day,push){
+  if(arena&&arena.timer){clearTimeout(arena.timer);arena.timer=null;}
   if(view==="diagnostic"){go("lecture",1,push);return;}
   if(view==="resume"){var r=S.resume||{};
     if(r.view==="lecture"&&r.day){go("lecture",r.day,push);return;}
